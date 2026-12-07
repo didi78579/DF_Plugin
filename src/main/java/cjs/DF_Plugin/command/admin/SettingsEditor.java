@@ -40,6 +40,10 @@ public class SettingsEditor {
         sendCategoryButton(player, "OP 인챈트", "openchant", "§e밸런스에 영향을 주는 인챈트 활성화 여부를 설정합니다.", colors[colorIndex % 2]);
         colorIndex++;
         sendCategoryButton(player, "보스몹 강화", "bossmobstrength", "§e보스 몬스터의 능력치 배율을 설정합니다.", colors[colorIndex % 2]);
+        colorIndex++;
+        sendCategoryButton(player, "원거리 무기 패치", "rangedpatch", "§e활·쇠뇌 화살 속도 배율을 설정합니다.", colors[colorIndex % 2]);
+        colorIndex++;
+        sendCategoryButton(player, "디스코드 연동", "discord", "§e전체 공지·가문 디스코드 채널을 연결합니다.", colors[colorIndex % 2]);
 
         player.sendMessage(""); // 설정 항목과 구분
 
@@ -65,6 +69,7 @@ public class SettingsEditor {
      */
     public void openPylonSettings(Player player) {
         player.sendMessage("§e======== §f[파일런 설정] §e========");
+        sendNumberSetting(player, "파일런 설치 최대 높이 (Y)", "pylon.installation.max-height", 1);
         sendNumberSetting(player, "가문 최대 인원", "pylon.recruitment.max-members", 1);
         sendStringToggleSetting(player, "팀원 모집 방식", "pylon.recruitment.mode", "select", "roulette", "§b선택", "§d룰렛");
         sendBooleanSetting(player, "기본 스탯 플레이어 모집", "pylon.recruitment.include-default-stats-players");
@@ -125,6 +130,19 @@ public class SettingsEditor {
         player.sendMessage("§e======== §f[보스몹 강화 설정] §e========");
         sendDecimalSetting(player, "엔더 드래곤 배율", "boss-mob-strength.ender_dragon", 0.5);
         sendDecimalSetting(player, "위더 배율", "boss-mob-strength.wither", 0.5);
+        player.sendMessage("§e===================================");
+        sendBackButton(player);
+    }
+
+    /**
+     * 원거리 무기 패치 설정 UI를 엽니다.
+     */
+    public void openRangedPatchSettings(Player player) {
+        player.sendMessage("§e======== §f[원거리 무기 패치] §e========");
+        sendBooleanSetting(player, "패치 활성화", "ranged-patch.enabled");
+        sendDecimalSetting(player, "활 화살 속도 배율", "ranged-patch.bow-speed-multiplier", 0.5);
+        sendDecimalSetting(player, "쇠뇌 화살 속도 배율", "ranged-patch.crossbow-speed-multiplier", 0.5);
+        sendBooleanSetting(player, "피해 유지 (속도만 증가)", "ranged-patch.keep-damage");
         player.sendMessage("§e===================================");
         sendBackButton(player);
     }

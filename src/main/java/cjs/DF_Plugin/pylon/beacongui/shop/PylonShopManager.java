@@ -198,7 +198,6 @@ public class PylonShopManager {
 
         long reconCooldownMillis = TimeUnit.HOURS.toMillis(plugin.getGameConfigManager().getConfig().getInt("pylon.recon-firework.cooldown-hours", 12));
         if (System.currentTimeMillis() - clan.getLastReconFireworkTime() < reconCooldownMillis) {
-            player.sendMessage("§c아직 정찰용 폭죽을 구매할 수 없습니다.");
             player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
             return;
         }

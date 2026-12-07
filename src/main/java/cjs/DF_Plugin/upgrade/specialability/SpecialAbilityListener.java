@@ -18,9 +18,7 @@ import org.bukkit.event.entity.*;
 import org.bukkit.event.player.*;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.metadata.FixedMetadataValue;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
 
 import java.util.List;
@@ -58,15 +56,6 @@ public class SpecialAbilityListener implements Listener {
         specialAbilityManager.cleanupPlayer(event.getEntity());
     }
 
-    @EventHandler
-    public void onPlayerDropItem(PlayerDropItemEvent event) {
-        Player player = event.getPlayer();
-        ItemStack droppedItem = event.getItemDrop().getItemStack();
-
-        // Q키를 사용하는 모든 능력(예: 작살)에 이벤트를 전달합니다.
-        dispatchAbilityEvent(droppedItem, (ability, isMain) -> ability.onPlayerDropItem(event, player, droppedItem));
-    }
-
     /**
      * Handles ability activation when a player interacts with an item (left/right click).
      * This is a primary trigger for most active abilities.
@@ -77,8 +66,24 @@ public class SpecialAbilityListener implements Listener {
         Player player = event.getPlayer();
         ItemStack item = event.getItem();
         if (item == null) return;
+        
+        // 완드(삽)는 Q, F키로만 스킬을 사용하므로, 실제 마우스 클릭 이벤트를 무시하고 취소합니다.
+        IUpgradeableProfile profile = upgradeManager.getProfileRegistry().getProfile(item.getType());
+        dispatchInteractAbilityEvent(item, (ability, isMain) -> ability.onPlayerInteract(event, player, item)); // 완드가 아닌 경우 기존 로직 유지
+    }
 
-        dispatchInteractAbilityEvent(item, (ability, isMain) -> ability.onPlayerInteract(event, player, item));
+    /**
+     * Handles ability activation when a player drops an item (Q key).
+     * This is used for abilities mapped to the drop key.
+     * @param event The player drop item event.
+     */
+    @EventHandler
+    public void onPlayerDropItem(PlayerDropItemEvent event) {
+        Player player = event.getPlayer();
+        ItemStack item = event.getItemDrop().getItemStack();
+        if (item == null) return;
+
+        dispatchInteractAbilityEvent(item, (ability, isMain) -> ability.onPlayerDropItem(event, player, item));
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
@@ -88,24 +93,28 @@ public class SpecialAbilityListener implements Listener {
         // 원래 주 손에 있던 아이템은 이제 보조 손에 있습니다.
         ItemStack originalMainHandItem = event.getOffHandItem();
 
+        if (originalMainHandItem == null) return;
+
         // 1. 삼지창(Trident) 모드 변경을 최우선으로 처리합니다.
-        // 원래 주 손에 10강 이상인 삼지창이 있었는지 확인합니다.
-        if (originalMainHandItem != null && originalMainHandItem.getType() == Material.TRIDENT && upgradeManager.getUpgradeLevel(originalMainHandItem) >= UpgradeManager.MAX_UPGRADE_LEVEL) {
+        if (originalMainHandItem.getType() == Material.TRIDENT && upgradeManager.getUpgradeLevel(originalMainHandItem) >= UpgradeManager.MAX_UPGRADE_LEVEL) {
             event.setCancelled(true); // 실제 아이템 스왑을 막습니다.
-
-            // 모드 변경 로직을 실행합니다.
             ItemStack newWeapon = upgradeManager.switchTridentMode(player, originalMainHandItem);
-
-            // 모드가 변경된 아이템을 다시 주 손에 설정합니다.
             player.getInventory().setItemInMainHand(newWeapon);
-            return; // 삼지창 모드 변경이 실행되었으므로, 다른 로직은 처리하지 않습니다.
+            return;
         }
 
-        // 2. '도구 벨트' 능력 처리 (바지)
-        // 삼지창 모드 변경이 아닐 경우에만 실행됩니다.
+        // 2. 도끼(Axe) 충격파 능력 처리
+        if (originalMainHandItem.getType().name().endsWith("_AXE")) {
+            dispatchInteractAbilityEvent(originalMainHandItem, (ability, isMain) -> {
+                ability.onPlayerSwapHandItems(event, player, originalMainHandItem);
+            });
+            // 충격파가 발동되었다면, 다른 로직(도구 벨트 등)은 실행되지 않도록 여기서 종료할 수 있습니다.
+            if (event.isCancelled()) return;
+        }
+
+        // 3. '도구 벨트' 능력 처리 (바지)
         ItemStack leggings = player.getInventory().getLeggings();
         dispatchInteractAbilityEvent(leggings, (ability, isMain) -> {
-            // 이벤트가 이미 다른 플러그인에 의해 취소되었다면 추가 로직을 실행하지 않습니다.
             if (!event.isCancelled()) {
                 ability.onPlayerSwapHandItems(event, player, leggings);
             }
@@ -184,7 +193,7 @@ public class SpecialAbilityListener implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onEntityDamageByEntity(EntityDamageByEntityEvent event) {
         // [버그 수정] 공전하는 뇌창이 어떤 이유로든(팀 충돌 실패, 서버 랙 등) 시전자를 공격하는 것을 원천적으로 방지합니다.
         if (event.getDamager() instanceof Trident trident && event.getEntity() instanceof Player victim) {
@@ -394,14 +403,6 @@ public class SpecialAbilityListener implements Listener {
         Player player = event.getPlayer();
         ItemStack item = event.getItem();
 
-        player.setMetadata("df_is_riptiding", new FixedMetadataValue(plugin, true));
-        new BukkitRunnable() {
-            @Override
-            public void run() {
-                player.removeMetadata("df_is_riptiding", plugin);
-            }
-        }.runTaskLater(plugin, 30L); // 1.5초
-
         if (hasLore(item, "뇌창")) {
             player.setVelocity(new Vector(0, 0, 0));
             player.sendMessage("§c뇌창 모드에서는 역류를 사용할 수 없습니다.");
@@ -457,7 +458,12 @@ public class SpecialAbilityListener implements Listener {
 
     private void dispatchInteractAbilityEvent(ItemStack item, BiConsumer<ISpecialAbility, Boolean> action) {
         if (item == null || item.getType() == Material.AIR) return;
-        if (upgradeManager.getUpgradeLevel(item) < UpgradeManager.MAX_UPGRADE_LEVEL) return;
+
+        // 완드(삽)는 1강부터, 다른 아이템은 10강부터 능력이 활성화됩니다.
+        IUpgradeableProfile profile = upgradeManager.getProfileRegistry().getProfile(item.getType());
+        boolean isWand = profile instanceof cjs.DF_Plugin.upgrade.profile.type.ShovelProfile;
+        int requiredLevel = isWand ? 1 : UpgradeManager.MAX_UPGRADE_LEVEL;
+        if (upgradeManager.getUpgradeLevel(item) < requiredLevel) return;
 
         // 삼지창의 경우, 현재 모드에 맞는 능력을 직접 찾아 실행합니다.
         if (item.getType() == Material.TRIDENT) {
@@ -467,12 +473,15 @@ public class SpecialAbilityListener implements Listener {
             String mode = meta.getPersistentDataContainer().getOrDefault(UpgradeManager.TRIDENT_MODE_KEY, PersistentDataType.STRING, "backflow");
             ISpecialAbility tridentAbility = specialAbilityManager.getRegisteredAbility(mode);
             if (tridentAbility != null) {
-                action.accept(tridentAbility, true);
+                // 삼지창은 10강일 때만 능력 발동
+                if (upgradeManager.getUpgradeLevel(item) >= UpgradeManager.MAX_UPGRADE_LEVEL) {
+                    action.accept(tridentAbility, true);
+                }
             }
             return; // 삼지창은 여기서 처리를 종료합니다.
         }
 
-        IUpgradeableProfile profile = upgradeManager.getProfileRegistry().getProfile(item.getType());
+        // profile은 위에서 이미 가져왔으므로 재사용
         if (profile == null) return;
 
         profile.getSpecialAbility().ifPresent(ability -> action.accept(ability, true));

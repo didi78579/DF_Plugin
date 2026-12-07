@@ -97,6 +97,10 @@ public class SetSettingsCommand {
             settingsEditor.openOpEnchantSettings(player);
         } else if (key.startsWith("boss-mob-strength.")) {
             settingsEditor.openBossMobStrengthSettings(player);
+        } else if (key.startsWith("discord.")) {
+            plugin.getDiscordSetupUI().openAdminPanel(player);
+        } else if (key.startsWith("ranged-patch.")) {
+            settingsEditor.openRangedPatchSettings(player);
         } else {
             settingsEditor.openMainMenu(player);
         }

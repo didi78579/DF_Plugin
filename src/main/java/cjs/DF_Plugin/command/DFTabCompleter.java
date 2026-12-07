@@ -31,6 +31,7 @@ public class DFTabCompleter implements TabCompleter {
 
         if (args.length == 1) {
             suggestions.add("clan");
+            suggestions.add("discord");
             if (sender.hasPermission("df.admin")) {
                 suggestions.add("admin");
             }
@@ -45,6 +46,9 @@ public class DFTabCompleter implements TabCompleter {
                 case "clan":
                     handleClanTabComplete(sender, subArgs, suggestions);
                     break;
+                case "discord":
+                    if (subArgs.length == 1) suggestions.addAll(Arrays.asList("link", "code", "unlink"));
+                    break;
             }
         }
 
@@ -55,13 +59,14 @@ public class DFTabCompleter implements TabCompleter {
 
     private void handleClanTabComplete(CommandSender sender, String[] subArgs, List<String> suggestions) {
         if (subArgs.length == 1) {
-            suggestions.addAll(Arrays.asList("create", "delete"));
+            suggestions.addAll(Arrays.asList("create", "delete", "join"));
         } else if (subArgs.length >= 2) {
             String action = subArgs[0].toLowerCase();
             String[] actionArgs = Arrays.copyOfRange(subArgs, 1, subArgs.length);
             switch (action) {
                 case "create" -> handleClanCreateTabComplete(actionArgs, suggestions);
                 case "delete" -> handleClanDeleteTabComplete(actionArgs, suggestions);
+                case "join" -> handleClanJoinTabComplete(actionArgs, suggestions);
             }
         }
     }
@@ -82,6 +87,13 @@ public class DFTabCompleter implements TabCompleter {
         }
     }
 
+    /** /df clan join ... 명령어의 자동 완성을 처리합니다. */
+    private void handleClanJoinTabComplete(String[] actionArgs, List<String> suggestions) {
+        if (actionArgs.length == 1) {
+            suggestions.addAll(plugin.getClanManager().getClanNames());
+        }
+    }
+
     /** /df admin ... 명령어의 자동 완성을 처리합니다. */
     private void handleAdminTabComplete(CommandSender sender, String[] subArgs, List<String> suggestions) {
         if (!sender.hasPermission("df.admin")) return;
@@ -89,7 +101,7 @@ public class DFTabCompleter implements TabCompleter {
         if (subArgs.length == 1) {
             suggestions.addAll(Arrays.asList(
                     "gamemode", "settings", "set", "getweapon", "clan",
-                    "register", "controlender", "unban", "game", "getitem", "statview", "rift", "underworld"
+                    "register", "controlender", "unban", "game", "getitem", "statview", "rift", "discord"
             ));
             return;
         }
@@ -108,7 +120,9 @@ public class DFTabCompleter implements TabCompleter {
             case "unban" -> handleAdminUnbanTabComplete(commandArgs, suggestions);
             case "getitem" -> handleAdminGetItemTabComplete(commandArgs, suggestions);
             case "rift" -> handleAdminRiftTabComplete(commandArgs, suggestions);
-            case "underworld" -> handleAdminUnderworldTabComplete(commandArgs, suggestions);
+            case "discord" -> {
+                if (commandArgs.length == 1) suggestions.addAll(Arrays.asList("token", "invite", "guilds", "channels", "categories", "test", "sync", "disconnect"));
+            }
         }
     }
 
@@ -116,13 +130,13 @@ public class DFTabCompleter implements TabCompleter {
 
     private void handleGameModeTabComplete(String[] subArgs, List<String> suggestions) {
         if (subArgs.length == 1) {
-            suggestions.addAll(Arrays.asList("darkforest", "pylon", "upgrade"));
+            suggestions.addAll(Arrays.asList("darkforest", "pylon", "upgrade", "peaceful", "team"));
         }
     }
 
     private void handleSettingsTabComplete(String[] subArgs, List<String> suggestions) {
         if (subArgs.length == 1) {
-            suggestions.addAll(Arrays.asList("death", "pylon", "worldborder", "utility", "openchant", "bossmobstrength", "detailsettings", "resetsettings"));
+            suggestions.addAll(Arrays.asList("death", "pylon", "worldborder", "utility", "openchant", "bossmobstrength", "rangedpatch", "discord", "detailsettings", "resetsettings"));
         } else if (subArgs.length == 2) {
             String category = subArgs[0].toLowerCase();
             switch (category) {
@@ -165,13 +179,16 @@ public class DFTabCompleter implements TabCompleter {
 
     private void handleAdminRiftTabComplete(String[] subArgs, List<String> suggestions) {
         if (subArgs.length == 1) {
-            suggestions.addAll(Arrays.asList("start", "toggle", "status"));
+            suggestions.addAll(Arrays.asList("start", "end", "skip", "toggle", "status"));
         }
     }
     
     private void handleAdminGetItemTabComplete(String[] subArgs, List<String> suggestions) {
         if (subArgs.length == 1) {
-            suggestions.addAll(Arrays.asList("main_core", "aux_core", "master_compass", "upgrade_stone", "magic_stone", "return_scroll"));
+            suggestions.addAll(Arrays.asList("main_core", "aux_core", "master_compass", "upgrade_stone", "magic_stone", "return_scroll", "rift_egg", "rift_reward"));
+        } else if (subArgs.length == 2 && subArgs[0].equalsIgnoreCase("rift_reward")) {
+            suggestions.add("random");
+            suggestions.addAll(cjs.DF_Plugin.events.rift.RiftRewardWeapon.getRewardMaterialNames());
         }
     }
 
@@ -190,8 +207,10 @@ public class DFTabCompleter implements TabCompleter {
     }
 
     private void handleAdminClanTabComplete(String[] subArgs, List<String> suggestions) {
-        if (subArgs.length == 1) { // add, remove
-            suggestions.addAll(Arrays.asList("add", "remove"));
+        if (subArgs.length == 1) { // add, remove, delete
+            suggestions.addAll(Arrays.asList("add", "remove", "delete"));
+        } else if (subArgs.length == 2 && "delete".equalsIgnoreCase(subArgs[0])) { // delete <가문>
+            suggestions.addAll(plugin.getClanManager().getClanNames());
         } else if (subArgs.length == 2) { // <플레이어>
             // 온라인 플레이어 이름 제안
             suggestions.addAll(
@@ -204,9 +223,4 @@ public class DFTabCompleter implements TabCompleter {
         }
     }
 
-    private void handleAdminUnderworldTabComplete(String[] subArgs, List<String> suggestions) {
-        if (subArgs.length == 1) {
-            suggestions.addAll(Arrays.asList("start", "end", "status"));
-        }
-    }
 }

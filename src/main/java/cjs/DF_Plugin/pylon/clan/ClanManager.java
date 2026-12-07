@@ -73,6 +73,8 @@ public class ClanManager {
             clanSection.set("last-pylon-recovery-time", clan.getLastPylonRecoveryTime());
             clanSection.set("last-sub-pylon-recovery-time", clan.getLastSubPylonRecoveryTime());
             clanSection.set("last-firework-time", clan.getLastFireworkTime());
+            clanSection.set("discord-webhook-url", clan.getDiscordWebhookUrl());
+            clanSection.set("feature-unlock-levels", clan.getFeatureUnlockLevels());
         });
 
         // 모든 인벤토리 정보 저장
@@ -95,11 +97,12 @@ public class ClanManager {
 
             String leaderUuidString = clanSection.getString("leader");
             if (leaderUuidString == null) {
-                plugin.getLogger().warning("[가문 관리] 클랜 '" + clanName + "'의 리더 UUID가 없습니다. 이 클랜을 건너뜁니다.");
+                plugin.getLogger().warning("[가문 관리] 클랜 '" + clanName + "'의 리더 UUID가 없습니다. 이 클랜을 건너뜨니다.");
                 continue;
             }
 
-            Clan clan = new Clan(clanName, UUID.fromString(leaderUuidString), ChatColor.valueOf(clanSection.getString("color", "WHITE")));
+            String discordWebhookUrl = clanSection.getString("discord-webhook-url", "");
+            Clan clan = new Clan(clanName, UUID.fromString(leaderUuidString), ChatColor.valueOf(clanSection.getString("color", "WHITE")), discordWebhookUrl);
             clanSection.getStringList("members").forEach(uuidStr -> clan.addMember(UUID.fromString(uuidStr)));
             // pylon-locations 로드
             ConfigurationSection pylonSection = clanSection.getConfigurationSection("pylon-locations");
@@ -115,6 +118,13 @@ public class ClanManager {
             clan.setLastPylonRecoveryTime(clanSection.getLong("last-pylon-recovery-time"));
             clan.setLastSubPylonRecoveryTime(clanSection.getLong("last-sub-pylon-recovery-time"));
             clan.setLastFireworkTime(clanSection.getLong("last-firework-time"));
+            // feature-unlock-levels 로드
+            ConfigurationSection unlockSection = clanSection.getConfigurationSection("feature-unlock-levels");
+            if (unlockSection != null) {
+                for (String featureKey : unlockSection.getKeys(false)) {
+                    clan.getFeatureUnlockLevels().put(featureKey, unlockSection.getInt(featureKey));
+                }
+            }
 
             clans.put(clanName.toLowerCase(), clan);
             clan.getMembers().forEach(memberId -> playerClanMap.put(memberId, clan));
@@ -159,15 +169,49 @@ public class ClanManager {
         }
 
         saveClanData(clan);
+        if (plugin.getDiscordManager() != null) plugin.getDiscordManager().scheduleClanSync(clan.getName());
+        cjs.DF_Plugin.discord.DiscordManager.sendGlobal(cjs.DF_Plugin.discord.DiscordManager.GlobalAlert.CLAN, "🏰 가문 창설", clan.getName() + " 가문이 창설되었습니다. (대표: " + leader.getName() + ")", cjs.DF_Plugin.discord.DiscordManager.COLOR_CLAN);
         return clan;
+    }
+
+    /** 가문의 모든 파일런 블록·구조물·보호 영역을 제거합니다. (아이템은 떨어뜨리지 않음) */
+    public void removeAllPylonStructures(Clan clan) {
+        for (String locString : clan.getPylonLocations().keySet()) {
+            Location pylonLoc = PluginUtils.deserializeLocation(locString);
+            if (pylonLoc != null) {
+                // 블록 자체를 공기로 만들어 아이템 드롭을 방지하고 즉시 제거합니다.
+                pylonLoc.getBlock().setType(Material.AIR);
+                // 주변 구조물(철 블록, 배리어)을 제거합니다.
+                plugin.getPylonManager().getStructureManager().removeBaseAndBarrier(pylonLoc);
+                // 보호 영역에서 제거합니다.
+                plugin.getPylonManager().getAreaManager().removeProtectedPylon(pylonLoc);
+            }
+        }
+        clan.clearPylonLocations();
+    }
+
+    /** 관리자가 가문을 강제로 삭제합니다. 파일런도 함께 제거하고 가문원은 무소속이 됩니다. */
+    public void adminDeleteClan(Clan clan) {
+        removeAllPylonStructures(clan);
+        clan.broadcastMessage("§c[가문] §f관리자에 의해 가문이 삭제되었습니다.");
+        cjs.DF_Plugin.discord.DiscordManager.sendGlobal(cjs.DF_Plugin.discord.DiscordManager.GlobalAlert.CLAN, "🏳 가문 해체",
+                clan.getName() + " 가문이 관리자에 의해 삭제되었습니다.", cjs.DF_Plugin.discord.DiscordManager.COLOR_CLAN);
+        deleteClan(clan);
     }
 
     public void disbandClan(Clan clan) {
         clan.broadcastMessage("§a[가문] §f가문이 해체되었습니다.");
+        removeAllPylonStructures(clan);
+        cjs.DF_Plugin.discord.DiscordManager.sendGlobal(cjs.DF_Plugin.discord.DiscordManager.GlobalAlert.CLAN, "🏳 가문 해체", clan.getName() + " 가문이 해체되었습니다.", cjs.DF_Plugin.discord.DiscordManager.COLOR_CLAN);
         deleteClan(clan);
     }
 
     private void deleteClan(Clan clan) {
+        deleteClan(clan, true);
+    }
+
+    /** @param deleteDiscordChannels false면 디스코드 가문 채널을 지우지 않고 그대로 남깁니다. (흡수·합병) */
+    private void deleteClan(Clan clan, boolean deleteDiscordChannels) {
         // This method centralizes the logic for removing a clan from the server.
         // It handles removing members from the map, deleting storage files, and cleaning up teams.
 
@@ -185,6 +229,7 @@ public class ClanManager {
 
         // 2. Remove the clan from the main cache.
         clans.remove(clan.getName().toLowerCase());
+        if (plugin.getDiscordManager() != null) plugin.getDiscordManager().onClanDeleted(clan.getName(), deleteDiscordChannels);
 
         // 3. Delete the clan's data files (clan.yml, storage.yml, giftbox.yml).
         plugin.getClanDataManager().getClansSection().set(clan.getName(), null);
@@ -207,19 +252,12 @@ public class ClanManager {
         // Announce to the entire server
         String publicMessage = PluginUtils.colorize("&4[전쟁] " + defender.getFormattedName() + " §c가문이 마지막 파일런을 잃고 " + attacker.getFormattedName() + " §c가문에게 흡수되었습니다!");
         Bukkit.broadcastMessage(publicMessage);
+        cjs.DF_Plugin.discord.DiscordManager.sendGlobal(cjs.DF_Plugin.discord.DiscordManager.GlobalAlert.CLAN, "⚔ 가문 멸망", defender.getName() + " 가문이 마지막 파일런을 잃고 " + attacker.getName() + " 가문에 흡수되었습니다!", cjs.DF_Plugin.discord.DiscordManager.COLOR_PYLON);
+        cjs.DF_Plugin.discord.DiscordManager.sendTeam(defender, cjs.DF_Plugin.discord.DiscordManager.TeamAlert.PYLON_DESTROYED, cjs.DF_Plugin.discord.DiscordManager.Mention.EVERYONE, "🔥 주 파일런 파괴",
+                attacker.getName() + " 가문에 의해 주 파일런이 파괴되어, 가문이 " + attacker.getName() + " 가문에 흡수되었습니다.", cjs.DF_Plugin.discord.DiscordManager.COLOR_DEATH);
 
         // 패배한 가문의 모든 파일런 구조물과 보호 영역을 제거합니다.
-        for (String locString : defender.getPylonLocations().keySet()) {
-            Location pylonLoc = PluginUtils.deserializeLocation(locString);
-            if (pylonLoc != null) {
-                // 블록 자체를 공기로 만들어 아이템 드롭을 방지하고 즉시 제거합니다.
-                pylonLoc.getBlock().setType(Material.AIR);
-                // 주변 구조물(철 블록, 배리어)을 제거합니다.
-                plugin.getPylonManager().getStructureManager().removeBaseAndBarrier(pylonLoc);
-                // 보호 영역에서 제거합니다.
-                plugin.getPylonManager().getAreaManager().removeProtectedPylon(pylonLoc);
-            }
-        }
+        removeAllPylonStructures(defender);
 
         Set<UUID> membersToAbsorb = new HashSet<>(defender.getMembers());
         for (UUID memberUUID : membersToAbsorb) {
@@ -244,7 +282,8 @@ public class ClanManager {
         defender.clearAllMembers();
 
         // Remove the defeated clan from the system
-        deleteClan(defender);
+        // 흡수된 가문의 디스코드 채널은 지우지 않고 기록으로 남깁니다.
+        deleteClan(defender, false);
     }
 
     public void addPlayerToClan(Player player, Clan clan) {
@@ -278,6 +317,8 @@ public class ClanManager {
         // 가문원이 한 명도 남지 않으면 가문을 해체합니다.
         if (clan.getMembers().isEmpty()) {
             Bukkit.broadcastMessage(PluginUtils.colorize("&b[가문] &f최후의 가문원 " + player.getName() + "님이 떠나, " + clan.getFormattedName() + "&f 가문이 해체되었습니다."));
+            cjs.DF_Plugin.discord.DiscordManager.sendGlobal(cjs.DF_Plugin.discord.DiscordManager.GlobalAlert.CLAN, "🏳 가문 해체", "최후의 가문원 " + player.getName() + " 님이 떠나 " + clan.getName() + " 가문이 해체되었습니다.", cjs.DF_Plugin.discord.DiscordManager.COLOR_CLAN);
+            removeAllPylonStructures(clan);
             deleteClan(clan);
             return;
         }
@@ -308,6 +349,8 @@ public class ClanManager {
         clanSection.set("last-pylon-recovery-time", clan.getLastPylonRecoveryTime());
         clanSection.set("last-sub-pylon-recovery-time", clan.getLastSubPylonRecoveryTime());
         clanSection.set("last-firework-time", clan.getLastFireworkTime());
+        clanSection.set("discord-webhook-url", clan.getDiscordWebhookUrl());
+        clanSection.set("feature-unlock-levels", clan.getFeatureUnlockLevels());
         cdm.saveConfig(); // 개별 저장은 즉시 파일에 반영
     }
 
@@ -529,84 +572,94 @@ public class ClanManager {
      * @param refillTime 리필이 실행된 시간 (모든 가문에 동일하게 적용)
      */
     public void refillAllGiftBoxes(long refillTime) {
+        for (Clan clan : getAllClans()) {
+            refillGiftBox(clan, refillTime, true);
+        }
+
+        // 모든 선물상자 리필 후, 변경된 인벤토리 데이터를 즉시 파일에 저장하여 데이터 유실을 방지합니다.
+        plugin.getInventoryDataManager().saveConfig();
+        // 변경된 클랜 데이터(lastGiftBoxTime)도 파일에 저장합니다.
+        plugin.getClanDataManager().saveConfig();
+    }
+
+    public void refillGiftBox(Clan clan, long refillTime, boolean notify) {
+        if (clan == null) return;
+
         FileConfiguration config = plugin.getGameConfigManager().getConfig();
         int minTotalItems = config.getInt("pylon.giftbox.min-reward-items", 1);
         int maxTotalItems = config.getInt("pylon.giftbox.max-reward-items", 10);
         ClanDataManager cdm = plugin.getClanDataManager(); // 데이터 매니저 가져오기
 
-        for (Clan clan : getAllClans()) {
-            Inventory giftBox = getGiftBoxInventory(clan);
+        Inventory giftBox = getGiftBoxInventory(clan);
 
-            // 1. 총 아이템 개수를 무작위로 결정합니다.
-            int totalItemCount = (maxTotalItems > minTotalItems) ? ThreadLocalRandom.current().nextInt(minTotalItems, maxTotalItems + 1) : minTotalItems;
+        // 1. 총 아이템 개수를 무작위로 결정합니다.
+        int totalItemCount = (maxTotalItems > minTotalItems) ? ThreadLocalRandom.current().nextInt(minTotalItems, maxTotalItems + 1) : minTotalItems;
 
-            // 2. 총 개수를 강화석과 마석으로 무작위 분배합니다.
-            int upgradeStoneAmount = (totalItemCount > 0) ? ThreadLocalRandom.current().nextInt(0, totalItemCount + 1) : 0;
-            int magicStoneAmount = totalItemCount - upgradeStoneAmount;
+        // 2. 총 개수를 강화석과 마석으로 무작위 분배합니다.
+        int upgradeStoneAmount = (totalItemCount > 0) ? ThreadLocalRandom.current().nextInt(0, totalItemCount + 1) : 0;
+        int magicStoneAmount = totalItemCount - upgradeStoneAmount;
 
-            // 3. 추가할 아이템 목록을 1개 단위로 만듭니다.
-            List<ItemStack> itemsToAdd = new ArrayList<>();
-            if (upgradeStoneAmount > 0) {
-                for (int i = 0; i < upgradeStoneAmount; i++) {
-                    itemsToAdd.add(UpgradeItems.createUpgradeStone(1));
-                }
+        // 3. 추가할 아이템 목록을 1개 단위로 만듭니다.
+        List<ItemStack> itemsToAdd = new ArrayList<>();
+        if (upgradeStoneAmount > 0) {
+            for (int i = 0; i < upgradeStoneAmount; i++) {
+                itemsToAdd.add(UpgradeItems.createUpgradeStone(1));
             }
-            if (magicStoneAmount > 0) {
-                for (int i = 0; i < magicStoneAmount; i++) {
-                    itemsToAdd.add(MagicStone.createMagicStone(1));
-                }
+        }
+        if (magicStoneAmount > 0) {
+            for (int i = 0; i < magicStoneAmount; i++) {
+                itemsToAdd.add(MagicStone.createMagicStone(1));
             }
+        }
 
-            // 4. 아이템을 인벤토리에 추가하고, 추가하지 못한 아이템이 있는지 확인합니다.
-            // inventory.addItem()은 자동으로 빈 슬롯이나 기존 스택에 아이템을 추가합니다.
-            boolean couldNotFitAll = false;
-            if (!itemsToAdd.isEmpty()) {
-                for (ItemStack itemToAdd : itemsToAdd) {
-                    // 1. 아이템을 추가할 수 있는 모든 슬롯(빈 슬롯 + 스택 가능한 슬롯)의 목록을 만듭니다.
-                    List<Integer> availableSlots = new ArrayList<>();
-                    for (int i = 0; i < giftBox.getSize(); i++) {
-                        ItemStack existingItem = giftBox.getItem(i);
-                        if (existingItem == null) {
-                            availableSlots.add(i); // 빈 슬롯
-                        } else if (existingItem.isSimilar(itemToAdd) && existingItem.getAmount() < existingItem.getMaxStackSize()) {
-                            availableSlots.add(i); // 스택 가능한 슬롯
-                        }
-                    }
-
-                    // 2. 추가할 슬롯이 없으면, 인벤토리가 가득 찬 것입니다.
-                    if (availableSlots.isEmpty()) {
-                        couldNotFitAll = true;
-                        break; // 더 이상 아이템을 추가할 수 없으므로 중단
-                    }
-
-                    // 3. 가능한 슬롯 중 하나를 무작위로 선택합니다.
-                    int chosenSlot = availableSlots.get(ThreadLocalRandom.current().nextInt(availableSlots.size()));
-
-                    // 4. 선택된 슬롯에 아이템을 추가합니다.
-                    ItemStack targetSlotItem = giftBox.getItem(chosenSlot);
-                    if (targetSlotItem == null) {
-                        giftBox.setItem(chosenSlot, itemToAdd);
-                    } else {
-                        targetSlotItem.setAmount(targetSlotItem.getAmount() + itemToAdd.getAmount());
+        // 4. 아이템을 인벤토리에 추가하고, 추가하지 못한 아이템이 있는지 확인합니다.
+        // inventory.addItem()은 자동으로 빈 슬롯이나 기존 스택에 아이템을 추가합니다.
+        boolean couldNotFitAll = false;
+        if (!itemsToAdd.isEmpty()) {
+            for (ItemStack itemToAdd : itemsToAdd) {
+                // 1. 아이템을 추가할 수 있는 모든 슬롯(빈 슬롯 + 스택 가능한 슬롯)의 목록을 만듭니다.
+                List<Integer> availableSlots = new ArrayList<>();
+                for (int i = 0; i < giftBox.getSize(); i++) {
+                    ItemStack existingItem = giftBox.getItem(i);
+                    if (existingItem == null) {
+                        availableSlots.add(i); // 빈 슬롯
+                    } else if (existingItem.isSimilar(itemToAdd) && existingItem.getAmount() < existingItem.getMaxStackSize()) {
+                        availableSlots.add(i); // 스택 가능한 슬롯
                     }
                 }
+
+                // 2. 추가할 슬롯이 없으면, 인벤토리가 가득 찬 것입니다.
+                if (availableSlots.isEmpty()) {
+                    couldNotFitAll = true;
+                    break; // 더 이상 아이템을 추가할 수 없으므로 중단
+                }
+
+                // 3. 가능한 슬롯 중 하나를 무작위로 선택합니다.
+                int chosenSlot = availableSlots.get(ThreadLocalRandom.current().nextInt(availableSlots.size()));
+
+                // 4. 선택된 슬롯에 아이템을 추가합니다.
+                ItemStack targetSlotItem = giftBox.getItem(chosenSlot);
+                if (targetSlotItem == null) {
+                    giftBox.setItem(chosenSlot, itemToAdd);
+                } else {
+                    targetSlotItem.setAmount(targetSlotItem.getAmount() + itemToAdd.getAmount());
+                }
             }
+        }
 
-            // 선물상자 쿨다운 타이머가 초기화되도록 마지막 리필 시간을 갱신합니다.
-            clan.setLastGiftBoxTime(refillTime);
-            // 설정 파일 객체에도 즉시 반영합니다.
-            cdm.getClanSection(clan.getName()).set("last-giftbox-time", refillTime);
+        // 선물상자 쿨다운 타이머가 초기화되도록 마지막 리필 시간을 갱신합니다.
+        clan.setLastGiftBoxTime(refillTime);
+        // 설정 파일 객체에도 즉시 반영합니다.
+        cdm.getClanSection(clan.getName()).set("last-giftbox-time", refillTime);
 
+        if (notify) {
             if (couldNotFitAll) {
                 clan.broadcastMessage(PluginUtils.colorize("&c[선물상자] &f선물상자가 가득 차서 일부 또는 모든 선물을 받지 못했습니다!"));
             } else {
                 clan.broadcastMessage(PluginUtils.colorize("&d[선물상자] &f가문의 선물상자에 새로운 선물이 도착했습니다!"));
             }
         }
-
-        // 모든 선물상자 리필 후, 변경된 인벤토리 데이터를 즉시 파일에 저장하여 데이터 유실을 방지합니다.
         plugin.getInventoryDataManager().saveConfig();
-        // 변경된 클랜 데이터(lastGiftBoxTime)도 파일에 저장합니다.
         cdm.saveConfig();
     }
 

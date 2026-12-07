@@ -29,11 +29,30 @@ public class Clan {
     // 게임 시작 시 임시 부활 지점
     private Location startLocation;
 
+    // 클랜 전용 Discord 웹훅 URL
+    private String discordWebhookUrl = "";
+
+    // 파일런 기능 잠금 해제 레벨 (팀 모드 전용)
+    private final Map<String, Integer> featureUnlockLevels = new HashMap<>();
+
+    public String getDiscordWebhookUrl() {
+        return discordWebhookUrl;
+    }
+
+    public void setDiscordWebhookUrl(String discordWebhookUrl) {
+        this.discordWebhookUrl = discordWebhookUrl;
+    }
+
     public Clan(String name, UUID leader, ChatColor color) {
         this.name = name;
         this.leader = leader;
         this.color = color;
         this.members.add(leader);
+    }
+
+    public Clan(String name, UUID leader, ChatColor color, String discordWebhookUrl) {
+        this(name, leader, color);
+        this.discordWebhookUrl = discordWebhookUrl;
     }
 
     // --- Basic Info ---
@@ -47,8 +66,13 @@ public class Clan {
 
     // --- Members ---
     public Set<UUID> getMembers() { return members; }
-    public void addMember(UUID member) { members.add(member); }
-    public void removeMember(UUID member) { members.remove(member); }
+    // 가문원이 바뀌면 디스코드 가문 채널 권한도 맞춥니다.
+    public void addMember(UUID member) {
+        if (members.add(member)) cjs.DF_Plugin.discord.DiscordManager.onClanMembersChanged(this);
+    }
+    public void removeMember(UUID member) {
+        if (members.remove(member)) cjs.DF_Plugin.discord.DiscordManager.onClanMembersChanged(this);
+    }
     public void clearAllMembers() { members.clear(); }
 
     // --- Color ---
@@ -101,6 +125,9 @@ public class Clan {
     // Legacy support for recon firework
     public long getLastReconFireworkTime() { return getLastFireworkTime(); }
     public void setLastReconFireworkTime(long time) { setLastFireworkTime(time); }
+
+    // --- Team Mode Features ---
+    public Map<String, Integer> getFeatureUnlockLevels() { return featureUnlockLevels; }
 
     // --- Utility ---
 

@@ -1,9 +1,9 @@
 package cjs.DF_Plugin.command.admin;
 
 import cjs.DF_Plugin.DF_Main;
+import cjs.DF_Plugin.pylon.clan.Clan;
 import cjs.DF_Plugin.events.game.settings.GameConfigManager;
 import cjs.DF_Plugin.events.game.settings.GameModeManager;
-import cjs.DF_Plugin.events.underworld.UnderworldEventManager;
 import cjs.DF_Plugin.item.CustomItemFactory;
 import cjs.DF_Plugin.item.MasterCompass;
 import cjs.DF_Plugin.item.UpgradeItems;
@@ -16,7 +16,6 @@ import cjs.DF_Plugin.world.enchant.MagicStone;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
-import org.bukkit.attribute.Attribute;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -50,7 +49,7 @@ public class DFAdminCommand implements CommandExecutor {
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
         if (args.length == 0) {
             sender.sendMessage("§c[DF 관리] 사용법: /df admin <subcommand>");
-            sender.sendMessage("§c[DF 관리] 사용 가능한 명령어: gamemode, settings, set, clan, register, controlender, unban, game, getitem, getweapon, statview, rift, underworld");
+            sender.sendMessage("§c[DF 관리] 사용 가능한 명령어: gamemode, settings, set, clan, register, controlender, unban, game, getitem, getweapon, statview, rift");
 
             return true;
         }
@@ -73,7 +72,10 @@ public class DFAdminCommand implements CommandExecutor {
             case "getweapon" -> handleGetWeaponCommand(sender, subArgs);
             case "statview" -> handleStatViewCommand(sender, subArgs);
             case "rift" -> handleAdminRiftCommand(sender, subArgs);
-            case "underworld" -> handleUnderworldCommand(sender, subArgs);
+            case "discord" -> {
+                if (sender instanceof Player p) plugin.getDiscordSetupUI().handleAdmin(p, subArgs);
+                else sender.sendMessage("§c[디스코드] 플레이어만 사용할 수 있습니다.");
+            }
             default -> sender.sendMessage("§c[DF 관리] 알 수 없는 명령어입니다.");
         }
 
@@ -82,13 +84,13 @@ public class DFAdminCommand implements CommandExecutor {
 
     private void handleGameModeCommand(CommandSender sender, String[] args) {
         if (args.length < 1) {
-            sender.sendMessage("§c[DF 관리] 사용법: /df admin gamemode <darkforest|pylon|upgrade|peaceful>");
+            sender.sendMessage("§c[DF 관리] 사용법: /df admin gamemode <darkforest|pylon|upgrade|peaceful|team>");
             return;
         }
 
         String mode = args[0].toLowerCase();
         if (!gameModeManager.isValidMode(mode)) {
-            sender.sendMessage("§c[DF 관리] 잘못된 게임 모드입니다. <darkforest|pylon|upgrade|peaceful> 중에서 선택하세요.");
+            sender.sendMessage("§c[DF 관리] 잘못된 게임 모드입니다. <darkforest|pylon|upgrade|peaceful|team> 중에서 선택하세요.");
             return;
         }
 
@@ -117,6 +119,8 @@ public class DFAdminCommand implements CommandExecutor {
             case "utility" -> settingsEditor.openUtilitySettings(player);
             case "openchant" -> settingsEditor.openOpEnchantSettings(player);
             case "bossmobstrength" -> settingsEditor.openBossMobStrengthSettings(player);
+            case "rangedpatch" -> settingsEditor.openRangedPatchSettings(player);
+            case "discord" -> plugin.getDiscordSetupUI().openAdminPanel(player);
             case "detailsettings" -> settingsEditor.openDetailSettingsInfo(player);
             case "resetsettings" -> settingsEditor.openInitialResetConfirmation(player);
             case "confirmreset_step2" -> settingsEditor.openFinalResetConfirmation(player);
@@ -253,9 +257,33 @@ public class DFAdminCommand implements CommandExecutor {
         player.sendMessage("§a[DF 관리] " + material.name() + " (+" + level + ") 아이템을 지급받았습니다.");
     }
 
+    /** 관리자 가문 삭제 확인 대기: 관리자 이름 → 가문 이름 */
+    private final java.util.Map<String, String> pendingClanDeletes = new java.util.HashMap<>();
+
     private void handleAdminClanCommand(CommandSender sender, String[] args) {
+        if (args.length >= 1 && args[0].equalsIgnoreCase("delete")) {
+            handleAdminClanDelete(sender, args);
+            return;
+        }
+        if (args.length >= 1 && args[0].equalsIgnoreCase("canceldelete")) {
+            pendingClanDeletes.remove(sender.getName());
+            sender.sendMessage("§7[DF 관리] 가문 삭제를 취소했습니다.");
+            return;
+        }
+        if (args.length >= 1 && args[0].equalsIgnoreCase("confirmdelete")) {
+            String clanName = pendingClanDeletes.remove(sender.getName());
+            Clan clan = clanName == null ? null : plugin.getClanManager().getClanByName(clanName);
+            if (clan == null) {
+                sender.sendMessage("§c[DF 관리] 삭제할 가문이 없습니다. /df admin clan delete <가문> 부터 다시 해주세요.");
+                return;
+            }
+            plugin.getClanManager().adminDeleteClan(clan);
+            sender.sendMessage("§a[DF 관리] " + clan.getName() + " 가문을 삭제했습니다.");
+            return;
+        }
         if (args.length < 2) {
             sender.sendMessage("§c[DF 관리] 사용법: /df admin clan <add|remove> <플레이어> [클랜]");
+            sender.sendMessage("§c[DF 관리] 사용법: /df admin clan delete <가문 이름>");
             return;
         }
         String action = args[0].toLowerCase();
@@ -271,7 +299,8 @@ public class DFAdminCommand implements CommandExecutor {
                     sender.sendMessage("§c[DF 관리] 사용법: /df admin clan add <플레이어> <클랜>");
                     return;
                 }
-                String clanNameToAdd = args[2];
+                // 가문 이름에 띄어쓰기가 있어도 됩니다.
+                String clanNameToAdd = String.join(" ", java.util.Arrays.copyOfRange(args, 2, args.length));
                 plugin.getClanManager().forceJoinClan(target, clanNameToAdd);
                 sender.sendMessage("§a[DF 관리] " + target.getName() + "님을 " + clanNameToAdd + " 클랜에 추가했습니다.");
             }
@@ -282,6 +311,34 @@ public class DFAdminCommand implements CommandExecutor {
             default -> sender.sendMessage("§c[DF 관리] 알 수 없는 명령어입니다. <add|remove>");
         }
     }
+    private void handleAdminClanDelete(CommandSender sender, String[] args) {
+        if (args.length < 2) {
+            sender.sendMessage("§c[DF 관리] 사용법: /df admin clan delete <가문 이름>");
+            return;
+        }
+        // 가문 이름에 띄어쓰기가 있어도 되고, 따옴표나 [ ]로 감싸도 됩니다.
+        String name = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)).trim()
+                .replaceAll("^[\"'\\[]+|[\"'\\]]+$", "").trim();
+        Clan clan = plugin.getClanManager().getClanByName(name);
+        if (clan == null) {
+            sender.sendMessage("§c[DF 관리] '" + name + "' 가문을 찾을 수 없습니다.");
+            sender.sendMessage("§7  현재 가문: " + String.join(", ", plugin.getClanManager().getClanNames()));
+            return;
+        }
+        pendingClanDeletes.put(sender.getName(), clan.getName());
+        sender.sendMessage("§c[DF 관리] " + clan.getDisplayName() + "§c 가문을 삭제하시겠습니까?");
+        sender.sendMessage("§7  가문원 " + clan.getMembers().size() + "명은 무소속이 되고, 파일런 " + clan.getPylonLocations().size()
+                + "개·창고·선물상자·디스코드 가문 채널이 모두 사라집니다. 되돌릴 수 없습니다.");
+        net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer legacy =
+                net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection();
+        sender.sendMessage(legacy.deserialize("  §4§l[삭제 확인]")
+                .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/df admin clan confirmdelete"))
+                .hoverEvent(net.kyori.adventure.text.event.HoverEvent.showText(legacy.deserialize("§c클릭하면 바로 삭제됩니다.")))
+                .append(net.kyori.adventure.text.Component.text("  "))
+                .append(legacy.deserialize("§7[취소]")
+                        .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/df admin clan canceldelete"))));
+    }
+
     private void handleUnbanCommand(CommandSender sender, String[] args) {
         if (args.length < 1) {
             sender.sendMessage("§c[DF 관리] 사용법: /df admin unban <플레이어>");
@@ -302,6 +359,7 @@ public class DFAdminCommand implements CommandExecutor {
         }
 
         plugin.getPlayerDeathManager().resurrectPlayer(target.getUniqueId());
+        if (plugin.getDiscordManager() != null) plugin.getDiscordManager().onMemberRevived(target.getUniqueId());
         sender.sendMessage("§a[DF 관리] 플레이어 '" + playerName + "'의 사망 밴을 해제했습니다. 이제 접속할 수 있습니다.");
     }
 
@@ -327,13 +385,13 @@ public class DFAdminCommand implements CommandExecutor {
 
         if (args.length < 1) {
             player.sendMessage("§c[DF 관리] 사용법: /df admin getitem <아이템이름> [개수]");
-            player.sendMessage("§c[DF 관리] 사용 가능: main_core, aux_core, master_compass, upgrade_stone, magic_stone, return_scroll");
+            player.sendMessage("§c[DF 관리] 사용 가능: main_core, aux_core, master_compass, upgrade_stone, magic_stone, return_scroll, rift_egg, rift_reward");
             return;
         }
 
         String itemName = args[0].toLowerCase();
         int amount = 1;
-        if (args.length > 1) {
+        if (args.length > 1 && !itemName.equals("rift_reward")) {
             try {
                 amount = Integer.parseInt(args[1]);
             } catch (NumberFormatException e) {
@@ -365,9 +423,44 @@ public class DFAdminCommand implements CommandExecutor {
                 itemToGive = CustomItemFactory.createReturnScroll();
                 itemToGive.setAmount(amount);
                 break;
+            case "rift_egg":
+                itemToGive = cjs.DF_Plugin.events.rift.RiftRewardWeapon.createRiftEgg();
+                itemToGive.setAmount(amount);
+                break;
+            case "rift_reward": {
+                // /df admin getitem rift_reward [아이템코드|random] [개수]
+                String kind = args.length > 1 ? args[1] : "random";
+                amount = 1;
+                if (args.length > 2) {
+                    try {
+                        amount = Integer.parseInt(args[2]);
+                    } catch (NumberFormatException e) {
+                        player.sendMessage("§c[DF 관리] 개수는 숫자여야 합니다.");
+                        return;
+                    }
+                }
+                Material rewardMaterial = null;
+                if (!kind.equalsIgnoreCase("random")) {
+                    rewardMaterial = Material.matchMaterial(kind.toUpperCase());
+                    if (rewardMaterial == null || cjs.DF_Plugin.events.rift.RiftRewardWeapon.createReward(rewardMaterial) == null) {
+                        player.sendMessage("§c[DF 관리] 균열 보상 목록에 없는 아이템입니다: " + kind);
+                        player.sendMessage("§c[DF 관리] 사용 가능: random, " + String.join(", ", cjs.DF_Plugin.events.rift.RiftRewardWeapon.getRewardMaterialNames()));
+                        return;
+                    }
+                }
+                for (int i = 0; i < Math.max(1, amount); i++) {
+                    ItemStack reward = rewardMaterial == null
+                            ? cjs.DF_Plugin.events.rift.RiftRewardWeapon.createRandomWeapon()
+                            : cjs.DF_Plugin.events.rift.RiftRewardWeapon.createReward(rewardMaterial);
+                    player.getInventory().addItem(reward).values()
+                            .forEach(left -> player.getWorld().dropItemNaturally(player.getLocation(), left));
+                }
+                player.sendMessage("§a[DF 관리] 차원의 균열 보상(" + kind.toLowerCase() + ") " + Math.max(1, amount) + "개를 지급받았습니다.");
+                return;
+            }
             default:
                 player.sendMessage("§c[DF 관리] 알 수 없는 아이템 이름입니다: " + itemName);
-                player.sendMessage("§c[DF 관리] 사용 가능: main_core, aux_core, master_compass, upgrade_stone, magic_stone, return_scroll");
+                player.sendMessage("§c[DF 관리] 사용 가능: main_core, aux_core, master_compass, upgrade_stone, magic_stone, return_scroll, rift_egg, rift_reward");
                 return;
         }
 
@@ -397,7 +490,7 @@ public class DFAdminCommand implements CommandExecutor {
 
     private void handleAdminRiftCommand(CommandSender sender, String[] adminSubArgs) {
         if (adminSubArgs.length == 0) {
-            sender.sendMessage("§c[DF 관리] 사용법: /df admin rift <start|toggle|status>");
+            sender.sendMessage("§c[DF 관리] 사용법: /df admin rift <start|end|skip|toggle|status>");
             return;
         }
 
@@ -410,6 +503,27 @@ public class DFAdminCommand implements CommandExecutor {
                 }
                 plugin.getRiftScheduler().startEventNow();
                 sender.sendMessage("§a[DF 관리] 차원의 균열 이벤트를 강제로 시작했습니다.");
+            }
+            case "end" -> {
+                if (plugin.getRiftManager().forceEnd()) {
+                    sender.sendMessage("§a[DF 관리] 차원의 균열을 강제로 종료했습니다. (보상 없음)");
+                } else {
+                    sender.sendMessage("§c[DF 관리] 진행 중인 차원의 균열이 없습니다.");
+                }
+            }
+            case "skip" -> {
+                if (plugin.getRiftManager().isEventActive()) {
+                    // 진행 중: 알이 나타나기까지의 대기시간을 건너뜁니다.
+                    if (plugin.getRiftManager().skipEggWait()) {
+                        sender.sendMessage("§a[DF 관리] 대기시간을 건너뛰었습니다. 곧 이계의 알이 나타납니다.");
+                    } else {
+                        sender.sendMessage("§c[DF 관리] 이미 이계의 알이 나타나 있습니다.");
+                    }
+                } else {
+                    // 대기 중: 다음 균열까지의 쿨타임을 건너뛰고 바로 엽니다.
+                    plugin.getRiftScheduler().startEventNow();
+                    sender.sendMessage("§a[DF 관리] 다음 균열까지의 대기시간을 건너뛰고 차원의 균열을 열었습니다.");
+                }
             }
             case "toggle" -> {
                 boolean currentStatus = configManager.getConfig().getBoolean("events.rift.enabled", true);
@@ -425,49 +539,8 @@ public class DFAdminCommand implements CommandExecutor {
                 sender.sendMessage("§e[DF 관리] §7활성화 여부: " + (isEnabled ? "§a활성화" : "§c비활성화"));
                 sender.sendMessage("§e[DF 관리] §7현재 진행 중: " + (isActive ? "§a예" : "§c아니오"));
             }
-            default -> sender.sendMessage("§c[DF 관리] 알 수 없는 명령어입니다. 사용법: /df admin rift <start|toggle|status>");
+            default -> sender.sendMessage("§c[DF 관리] 알 수 없는 명령어입니다. 사용법: /df admin rift <start|end|skip|toggle|status>");
         }
     }
 
-    private void handleUnderworldCommand(CommandSender sender, String[] args) {
-        if (args.length == 0) {
-            sender.sendMessage("§c[DF 관리] 사용법: /df admin underworld <start|end|status>");
-            return;
-        }
-
-        String action = args[0].toLowerCase();
-        UnderworldEventManager manager = UnderworldEventManager.getInstance();
-
-        switch (action) {
-            case "start" -> {
-                if (manager.isEventActive()) {
-                    sender.sendMessage("§c[DF 관리] 마계의 주인 이벤트가 이미 진행 중입니다.");
-                    return;
-                }
-                manager.startEvent();
-                sender.sendMessage("§a[DF 관리] 마계의 주인 이벤트를 시작했습니다!");
-            }
-            case "end" -> {
-                if (!manager.isEventActive()) {
-                    sender.sendMessage("§c[DF 관리] 마계의 주인 이벤트가 진행 중이 아닙니다.");
-                    return;
-                }
-                manager.endEvent("관리자 명령으로");
-                sender.sendMessage("§a[DF 관리] 마계의 주인 이벤트를 종료했습니다!");
-            }
-            case "status" -> {
-                if (manager.isEventActive()) {
-                    sender.sendMessage("§a[DF 관리] 마계의 주인 이벤트가 진행 중입니다.");
-                    if (manager.getBoss() != null && !manager.getBoss().isDead()) {
-                        sender.sendMessage(String.format("§a[DF 관리] 보스 체력: %.0f/%.0f", manager.getBoss().getHealth(), manager.getBoss().getAttribute(Attribute.MAX_HEALTH).getValue()));
-                    } else {
-                        sender.sendMessage("§e[DF 관리] 보스가 소환되지 않았거나 이미 처치되었습니다.");
-                    }
-                } else {
-                    sender.sendMessage("§c[DF 관리] 마계의 주인 이벤트가 진행 중이 아닙니다.");
-                }
-            }
-            default -> sender.sendMessage("§c[DF 관리] 알 수 없는 명령어입니다. 사용법: /df admin underworld <start|end|status>");
-        }
-    }
 }

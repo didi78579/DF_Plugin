@@ -1,6 +1,7 @@
 package cjs.DF_Plugin.events.end;
 
 import cjs.DF_Plugin.DF_Main;
+import cjs.DF_Plugin.item.MasterCompass;
 import cjs.DF_Plugin.item.UpgradeItems;
 import cjs.DF_Plugin.world.enchant.MagicStone;
 import org.bukkit.*;
@@ -66,6 +67,7 @@ public class EndEventManager {
                 } else {
                     long totalDurationMinutes = plugin.getGameConfigManager().getConfig().getLong("end-event.collapse-delay-minutes", 10);
                     Bukkit.broadcastMessage("§5[엔드 이벤트] §c엔드 월드 붕괴가 재개됩니다! 서둘러 탈출하세요!");
+                    cjs.DF_Plugin.discord.DiscordManager.sendGlobal(cjs.DF_Plugin.discord.DiscordManager.GlobalAlert.END, "🌌 엔드 붕괴 재개", ("§5[엔드 이벤트] §c엔드 월드 붕괴가 재개됩니다! 서둘러 탈출하세요!").replace("§5[엔드 이벤트] ", ""), cjs.DF_Plugin.discord.DiscordManager.COLOR_END);
                     startCollapseCountdown(totalDurationMinutes, collapseFinishTime);
                 }
                 break;
@@ -120,6 +122,7 @@ public class EndEventManager {
 
         if (broadcast) {
             Bukkit.broadcastMessage("§5[엔드 이벤트] §d엔더 드래곤의 포효가 들려옵니다! 엔드 포탈이 활성화되었습니다!");
+            cjs.DF_Plugin.discord.DiscordManager.sendGlobal(cjs.DF_Plugin.discord.DiscordManager.GlobalAlert.END, "🐉 엔드 포탈 개방", ("§5[엔드 이벤트] §d엔더 드래곤의 포효가 들려옵니다! 엔드 포탈이 활성화되었습니다!").replace("§5[엔드 이벤트] ", ""), cjs.DF_Plugin.discord.DiscordManager.COLOR_END);
             // 모든 플레이어에게 엔드 포탈 활성화 소리를 재생합니다.
             for (Player player : Bukkit.getOnlinePlayers()) {
                 player.playSound(player.getLocation(), Sound.BLOCK_END_PORTAL_SPAWN, 1.0f, 1.0f);
@@ -145,6 +148,7 @@ public class EndEventManager {
 
         if (broadcast) {
             Bukkit.broadcastMessage("§5[엔드 이벤트] §d공허의 기운이 꿈틀거립니다... " + minutes + "분 뒤 엔드 포탈이 열립니다!");
+            cjs.DF_Plugin.discord.DiscordManager.sendGlobal(cjs.DF_Plugin.discord.DiscordManager.GlobalAlert.END, "🌌 엔드 포탈 개방 예고", ("§5[엔드 이벤트] §d공허의 기운이 꿈틀거립니다... " + minutes + "분 뒤 엔드 포탈이 열립니다!").replace("§5[엔드 이벤트] ", ""), cjs.DF_Plugin.discord.DiscordManager.COLOR_END);
         }
 
         openTask = Bukkit.getScheduler().runTaskLater(plugin, () -> openEnd(true), minutes * 60 * 20L);
@@ -157,6 +161,7 @@ public class EndEventManager {
     public void forceCloseEnd() {
         // 붕괴 중이 아니더라도 관련 상태를 모두 초기화하기 위해 closeAndResetEnd를 호출합니다.
         Bukkit.broadcastMessage("§5[엔드 이벤트] §4관리자에 의해 엔드 월드가 강제로 닫혔습니다.");
+        cjs.DF_Plugin.discord.DiscordManager.sendGlobal(cjs.DF_Plugin.discord.DiscordManager.GlobalAlert.END, "🌌 엔드 월드 닫힘", ("§5[엔드 이벤트] §4관리자에 의해 엔드 월드가 강제로 닫혔습니다.").replace("§5[엔드 이벤트] ", ""), cjs.DF_Plugin.discord.DiscordManager.COLOR_END);
         closeAndResetEnd();
     }
 
@@ -167,23 +172,31 @@ public class EndEventManager {
     /**
      * 엔더 드래곤 처치 시 보상 지급 및 월드 붕괴 절차를 시작합니다.
      */
-    public void triggerDragonDefeatSequence() {
+    public void triggerDragonDefeatSequence(Player killer) {
         if (currentState != State.OPEN) return;
 
         // 드래곤이 죽으면 붕괴 상태로 전환됩니다. isEndOpen은 false가 되어 더 이상 진입할 수 없습니다.
         this.currentState = State.COLLAPSING;
         Bukkit.broadcastMessage("§5[엔드 이벤트] §c엔더 드래곤이 쓰러져 엔드 포탈이 닫혔습니다!");
+        cjs.DF_Plugin.discord.DiscordManager.sendGlobal(cjs.DF_Plugin.discord.DiscordManager.GlobalAlert.END, "🌌 엔드 포탈 닫힘", ("§5[엔드 이벤트] §c엔더 드래곤이 쓰러져 엔드 포탈이 닫혔습니다!").replace("§5[엔드 이벤트] ", ""), cjs.DF_Plugin.discord.DiscordManager.COLOR_END);
+
+        if (killer != null) {
+            killer.getInventory().addItem(MasterCompass.createMasterCompass());
+            killer.sendMessage("§a엔더 드래곤을 처치하여 §5마스터 컴퍼스§a를 획득했습니다!");
+        }
 
         World endWorld = Bukkit.getWorld("world_the_end");
         if (endWorld != null) {
             scatterRewards(endWorld);
             Bukkit.broadcastMessage("§5[엔드 이벤트] §d엔더 드래곤이 쓰러졌습니다! 하늘에서 보상이 쏟아집니다!");
+            cjs.DF_Plugin.discord.DiscordManager.sendGlobal(cjs.DF_Plugin.discord.DiscordManager.GlobalAlert.END, "🐉 엔더 드래곤 처치", ("§5[엔드 이벤트] §d엔더 드래곤이 쓰러졌습니다! 하늘에서 보상이 쏟아집니다!").replace("§5[엔드 이벤트] ", ""), cjs.DF_Plugin.discord.DiscordManager.COLOR_END);
         } else {
             plugin.getLogger().log(Level.WARNING, "[엔드 이벤트] 엔드 월드가 로드되지 않아 보상을 지급할 수 없습니다.");
         }
 
         long delayMinutes = plugin.getGameConfigManager().getConfig().getLong("end-event.collapse-delay-minutes", 10);
         Bukkit.broadcastMessage("§5[엔드 이벤트] §c엔드 월드가 " + delayMinutes + "분 뒤 붕괴를 시작합니다! 서둘러 탈출하세요!");
+        cjs.DF_Plugin.discord.DiscordManager.sendGlobal(cjs.DF_Plugin.discord.DiscordManager.GlobalAlert.END, "🌌 엔드 붕괴 예고", ("§5[엔드 이벤트] §c엔드 월드가 " + delayMinutes + "분 뒤 붕괴를 시작합니다! 서둘러 탈출하세요!").replace("§5[엔드 이벤트] ", ""), cjs.DF_Plugin.discord.DiscordManager.COLOR_END);
 
         this.collapseFinishTime = System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(delayMinutes);
         saveState();
@@ -260,6 +273,7 @@ public class EndEventManager {
         saveState();
 
         Bukkit.broadcastMessage("§5[엔드 이벤트] §4엔드 월드가 붕괴하여 닫혔습니다.");
+        cjs.DF_Plugin.discord.DiscordManager.sendGlobal(cjs.DF_Plugin.discord.DiscordManager.GlobalAlert.END, "🌌 엔드 월드 붕괴", ("§5[엔드 이벤트] §4엔드 월드가 붕괴하여 닫혔습니다.").replace("§5[엔드 이벤트] ", ""), cjs.DF_Plugin.discord.DiscordManager.COLOR_END);
         plugin.getLogger().info("[엔드 이벤트] The End has been closed and is being reset.");
 
         plugin.getWorldManager().resetWorld("world_the_end");

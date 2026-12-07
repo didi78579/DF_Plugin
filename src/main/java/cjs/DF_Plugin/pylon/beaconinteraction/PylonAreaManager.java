@@ -180,8 +180,11 @@ public class PylonAreaManager {
                         player.addPotionEffect(enemyGlowing);
 
                         if (!previouslyKnownIntruders.contains(player.getUniqueId())) {
-                            String warningMessage = PluginUtils.colorize("&c[경고] &f외부인이 파일런 영역에 접근했습니다!");
+                            String warningMessage = PluginUtils.colorize("&c[파일런 경고] &f외부인이 파일런 영역에 접근했습니다! ");
                             clan.broadcastMessage(warningMessage);
+
+                            cjs.DF_Plugin.discord.DiscordManager.sendTeam(clan, cjs.DF_Plugin.discord.DiscordManager.TeamAlert.PYLON_INTRUSION, cjs.DF_Plugin.discord.DiscordManager.Mention.EVERYONE, "🚨 파일런 침입 경보",
+                                    "외부인이 파일런 영역에 접근했습니다!", cjs.DF_Plugin.discord.DiscordManager.COLOR_DEATH);
                         }
                     }
                 }
@@ -306,7 +309,7 @@ public class PylonAreaManager {
                     }
                 });
             }
-        }.runTaskTimer(plugin, 0L, 10L); // 0.5초마다 실행하여 끊김 없는 효과를 연출
+        }.runTaskTimer(plugin, 0L, 50L); // 0.5초마다 실행하여 끊김 없는 효과를 연출
     }
 
     private void spawnBoundaryParticles(Location center, Clan clan) {
@@ -351,6 +354,11 @@ public class PylonAreaManager {
     }
 
     private void spawnWallParticle(World world, int x, int z, Particle particleType) {
+
+        if (!world.isChunkLoaded(x >> 4, z >> 4)) {
+            return;
+        }
+
         Block highestBlock = world.getHighestBlockAt(x, z);
         Location particleLoc = highestBlock.getLocation().add(0.5, 1.2, 0.5); // 블록 중앙, 약간 위
         // 단일 파티클을 생성하여 '선' 효과를 줍니다.

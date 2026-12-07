@@ -20,6 +20,11 @@ public class GameConfigManager {
 
         // 기본값 설정 및 파일에 없는 항목 추가
         config.options().copyDefaults(true);
+        // Replace the legacy sea-level restriction with an adjustable, inclusive Y limit.
+        config.set("pylon.installation.require-below-sea-level", null);
+        // 구버전 균열 보상 목록(reward-weapons)은 reward-items로 대체되었습니다.
+        config.set("events.rift.reward-weapons", null);
+        config.addDefault("pylon.installation.max-height", 96);
         plugin.saveConfig();
     }
 

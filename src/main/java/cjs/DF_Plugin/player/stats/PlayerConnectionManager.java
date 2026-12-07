@@ -34,9 +34,6 @@ public class PlayerConnectionManager implements Listener {
 
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
-        // 서버 입장 메시지를 제거합니다.
-        event.setJoinMessage(null);
-
         Player player = event.getPlayer();
         ClanManager clanManager = plugin.getClanManager();
         StatsManager statsManager = plugin.getStatsManager();

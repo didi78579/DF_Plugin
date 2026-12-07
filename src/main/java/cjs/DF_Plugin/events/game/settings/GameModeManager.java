@@ -57,6 +57,20 @@ public class GameModeManager {
     }
 
     /**
+     * 현재 활성화된 게임 모드를 반환합니다.
+     * @return 현재 게임 모드 (GameMode enum)
+     */
+    public GameMode getCurrentGameMode() {
+        String modeKey = configManager.getConfig().getString("game-mode", "darkforest");
+        GameMode mode = GameMode.fromString(modeKey);
+        if (mode == null) {
+            // config.yml에 설정된 값이 유효하지 않을 경우의 폴백
+            return GameMode.DARKFOREST;
+        }
+        return mode;
+    }
+
+    /**
      * 주어진 문자열이 유효한 게임 모드 키인지 확인합니다.
      * @param modeKey 확인할 게임 모드 키
      * @return 유효하면 true, 그렇지 않으면 false

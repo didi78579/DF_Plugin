@@ -9,8 +9,8 @@ game:
 # 차원의 균열 이벤트 상태
 events:
   rift:
-    # 현재 상태 (COOLDOWN, COUNTDOWN)
-    state: COOLDOWN
+    # 현재 상태 (INACTIVE: 대기, COOLDOWN: 다음 균열까지 카운트다운). 게임 시작 시 COOLDOWN으로 바뀝니다.
+    state: INACTIVE
     # 다음 상태로 전환될 시간 (Unix 타임스탬프, 밀리초)
     next-state-time: 0
     # 이벤트가 현재 활성화되었는지 여부

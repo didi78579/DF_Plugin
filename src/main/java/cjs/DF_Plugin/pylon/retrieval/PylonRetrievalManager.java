@@ -82,6 +82,11 @@ public class PylonRetrievalManager {
 
         InventoryUtils.giveOrDropItems(leader, pylonItems.toArray(new ItemStack[0]));
         leader.sendMessage(PREFIX + "§a모든 파일런(" + pylonItems.size() + "개)을 회수했습니다.");
+        long reinstallHours = plugin.getGameConfigManager().getConfig().getLong("pylon.retrieval.reinstall-duration-hours", 2);
+        cjs.DF_Plugin.discord.DiscordManager.sendTeam(clan, cjs.DF_Plugin.discord.DiscordManager.TeamAlert.PYLON_RETRIEVAL, cjs.DF_Plugin.discord.DiscordManager.Mention.NONE, "📦 파일런 회수",
+                "**" + leader.getName() + "** 님이 모든 파일런(" + pylonItems.size() + "개)을 회수했습니다."
+                        + (reinstallHours > 0 ? "\n⚠ " + reinstallHours + "시간 안에 주 파일런을 다시 설치해야 합니다." : ""),
+                cjs.DF_Plugin.discord.DiscordManager.COLOR_PYLON);
         // 파일런을 회수했으므로, 재설치 마감 기한을 시작합니다.
         plugin.getPylonManager().getReinstallManager().startReinstallDeadline(leader);
         return true;
@@ -130,6 +135,9 @@ public class PylonRetrievalManager {
 
             InventoryUtils.giveOrDropItems(player, CustomItemFactory.createAuxiliaryPylonCore());
             player.sendMessage(PREFIX + "보조 파일런을 성공적으로 회수했습니다.");
+            cjs.DF_Plugin.discord.DiscordManager.sendTeam(clan, cjs.DF_Plugin.discord.DiscordManager.TeamAlert.PYLON_RETRIEVAL, cjs.DF_Plugin.discord.DiscordManager.Mention.NONE, "📦 보조 파일런 회수",
+                    "**" + player.getName() + "** 님이 보조 파일런을 회수했습니다. (" + pylonBlock.getX() + ", " + pylonBlock.getY() + ", " + pylonBlock.getZ() + ")",
+                    cjs.DF_Plugin.discord.DiscordManager.COLOR_PYLON);
 
             pylonBlock.setType(Material.AIR);
             return true;

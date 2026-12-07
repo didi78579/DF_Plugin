@@ -124,7 +124,9 @@ public class BeaconGUIListener implements Listener {
         final boolean isRecruitGUI = title.equals(RecruitGuiManager.RECRUIT_GUI_TITLE_SELECT) || title.equals(RecruitGuiManager.RECRUIT_GUI_TITLE_ROULETTE);
         final boolean isResurrectGUI = title.equals(ResurrectGuiManager.RESURRECT_GUI_TITLE);
         final boolean isShopGUI = title.equals(PylonShopManager.SHOP_GUI_TITLE);
-        final boolean isGiftBoxGUI = title.startsWith("§d["); // 선물상자 GUI는 제목이 동적이므로 startsWith로 확인
+        // 선물상자 GUI는 제목이 "<가문 이름>§f의 선물상자" 형식입니다.
+        // (예전에는 "§d["로 시작하는지로 확인해서, 가문 색이 라이트 퍼플(§d)이면 메인 GUI를 선물상자로 착각했습니다.)
+        final boolean isGiftBoxGUI = !isMainGUI && title.endsWith("§f의 선물상자");
 
         // 보호할 GUI인지 확인 (선물상자는 제외)
         final boolean isProtectedGUI = isMainGUI || isRecruitGUI || isResurrectGUI || isShopGUI;

@@ -17,6 +17,7 @@ import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitRunnable;
 
@@ -32,6 +33,106 @@ public class UpgradeManager {
     public static final NamespacedKey ITEM_UUID_KEY = new NamespacedKey(DF_Main.getInstance(), "item_uuid");
     public static final NamespacedKey SPECIAL_ABILITY_KEY = new NamespacedKey(DF_Main.getInstance(), "special_ability");
     public static final NamespacedKey TRIDENT_MODE_KEY = new NamespacedKey(DF_Main.getInstance(), "trident_mode");
+
+    private static final Map<Material, String> KOREAN_NAMES = new HashMap<>();
+
+    static {
+        // Swords
+        KOREAN_NAMES.put(Material.WOODEN_SWORD, "나무 검");
+        KOREAN_NAMES.put(Material.STONE_SWORD, "돌 검");
+        KOREAN_NAMES.put(Material.IRON_SWORD, "철 검");
+        KOREAN_NAMES.put(Material.GOLDEN_SWORD, "금 검");
+        KOREAN_NAMES.put(Material.DIAMOND_SWORD, "다이아몬드 검");
+        KOREAN_NAMES.put(Material.NETHERITE_SWORD, "네더라이트 검");
+
+        // Spears
+        KOREAN_NAMES.put(Material.WOODEN_SPEAR, "나무 창");
+        KOREAN_NAMES.put(Material.STONE_SPEAR, "돌 창");
+        KOREAN_NAMES.put(Material.IRON_SPEAR, "철 창");
+        KOREAN_NAMES.put(Material.GOLDEN_SPEAR, "금 창");
+        KOREAN_NAMES.put(Material.DIAMOND_SPEAR, "다이아몬드 창");
+        KOREAN_NAMES.put(Material.NETHERITE_SPEAR, "네더라이트 창");
+
+        // Axes
+        KOREAN_NAMES.put(Material.WOODEN_AXE, "나무 도끼");
+        KOREAN_NAMES.put(Material.STONE_AXE, "돌 도끼");
+        KOREAN_NAMES.put(Material.IRON_AXE, "철 도끼");
+        KOREAN_NAMES.put(Material.GOLDEN_AXE, "금 도끼");
+        KOREAN_NAMES.put(Material.DIAMOND_AXE, "다이아몬드 도끼");
+        KOREAN_NAMES.put(Material.NETHERITE_AXE, "네더라이트 도끼");
+
+        // Pickaxes
+        KOREAN_NAMES.put(Material.WOODEN_PICKAXE, "나무 곡괭이");
+        KOREAN_NAMES.put(Material.STONE_PICKAXE, "돌 곡괭이");
+        KOREAN_NAMES.put(Material.IRON_PICKAXE, "철 곡괭이");
+        KOREAN_NAMES.put(Material.GOLDEN_PICKAXE, "금 곡괭이");
+        KOREAN_NAMES.put(Material.DIAMOND_PICKAXE, "다이아몬드 곡괭이");
+        KOREAN_NAMES.put(Material.NETHERITE_PICKAXE, "네더라이트 곡괭이");
+
+        // Shovels
+        KOREAN_NAMES.put(Material.WOODEN_SHOVEL, "나무 삽");
+        KOREAN_NAMES.put(Material.STONE_SHOVEL, "돌 삽");
+        KOREAN_NAMES.put(Material.IRON_SHOVEL, "철 삽");
+        KOREAN_NAMES.put(Material.GOLDEN_SHOVEL, "금 삽");
+        KOREAN_NAMES.put(Material.DIAMOND_SHOVEL, "다이아몬드 삽");
+        KOREAN_NAMES.put(Material.NETHERITE_SHOVEL, "네더라이트 삽");
+
+        // Hoes
+        KOREAN_NAMES.put(Material.WOODEN_HOE, "나무 괭이");
+        KOREAN_NAMES.put(Material.STONE_HOE, "돌 괭이");
+        KOREAN_NAMES.put(Material.IRON_HOE, "철 괭이");
+        KOREAN_NAMES.put(Material.GOLDEN_HOE, "금 괭이");
+        KOREAN_NAMES.put(Material.DIAMOND_HOE, "다이아몬드 괭이");
+        KOREAN_NAMES.put(Material.NETHERITE_HOE, "네더라이트 괭이");
+
+        // Ranged Weapons
+        KOREAN_NAMES.put(Material.BOW, "활");
+        KOREAN_NAMES.put(Material.CROSSBOW, "쇠뇌");
+        KOREAN_NAMES.put(Material.TRIDENT, "삼지창");
+
+        // Other Weapons
+        KOREAN_NAMES.put(Material.MACE, "철퇴");
+
+        // Helmets
+        KOREAN_NAMES.put(Material.LEATHER_HELMET, "가죽 모자");
+        KOREAN_NAMES.put(Material.CHAINMAIL_HELMET, "사슬 투구");
+        KOREAN_NAMES.put(Material.IRON_HELMET, "철 투구");
+        KOREAN_NAMES.put(Material.GOLDEN_HELMET, "금 투구");
+        KOREAN_NAMES.put(Material.DIAMOND_HELMET, "다이아몬드 투구");
+        KOREAN_NAMES.put(Material.NETHERITE_HELMET, "네더라이트 투구");
+        KOREAN_NAMES.put(Material.TURTLE_HELMET, "거북 등딱지");
+
+        // Chestplates
+        KOREAN_NAMES.put(Material.LEATHER_CHESTPLATE, "가죽 조끼");
+        KOREAN_NAMES.put(Material.CHAINMAIL_CHESTPLATE, "사슬 흉갑");
+        KOREAN_NAMES.put(Material.IRON_CHESTPLATE, "철 흉갑");
+        KOREAN_NAMES.put(Material.GOLDEN_CHESTPLATE, "금 흉갑");
+        KOREAN_NAMES.put(Material.DIAMOND_CHESTPLATE, "다이아몬드 흉갑");
+        KOREAN_NAMES.put(Material.NETHERITE_CHESTPLATE, "네더라이트 흉갑");
+
+        // Leggings
+        KOREAN_NAMES.put(Material.LEATHER_LEGGINGS, "가죽 바지");
+        KOREAN_NAMES.put(Material.CHAINMAIL_LEGGINGS, "사슬 레깅스");
+        KOREAN_NAMES.put(Material.IRON_LEGGINGS, "철 레깅스");
+        KOREAN_NAMES.put(Material.GOLDEN_LEGGINGS, "금 레깅스");
+        KOREAN_NAMES.put(Material.DIAMOND_LEGGINGS, "다이아몬드 레깅스");
+        KOREAN_NAMES.put(Material.NETHERITE_LEGGINGS, "네더라이트 레깅스");
+
+        // Boots
+        KOREAN_NAMES.put(Material.LEATHER_BOOTS, "가죽 부츠");
+        KOREAN_NAMES.put(Material.CHAINMAIL_BOOTS, "사슬 부츠");
+        KOREAN_NAMES.put(Material.IRON_BOOTS, "철 부츠");
+        KOREAN_NAMES.put(Material.GOLDEN_BOOTS, "금 부츠");
+        KOREAN_NAMES.put(Material.DIAMOND_BOOTS, "다이아몬드 부츠");
+        KOREAN_NAMES.put(Material.NETHERITE_BOOTS, "네더라이트 부츠");
+
+        // Other
+        KOREAN_NAMES.put(Material.ELYTRA, "겉날개");
+        KOREAN_NAMES.put(Material.SHIELD, "방패");
+        KOREAN_NAMES.put(Material.FISHING_ROD, "낚싯대");
+        KOREAN_NAMES.put(Material.FLINT_AND_STEEL, "부싯돌과 부시");
+        KOREAN_NAMES.put(Material.SHEARS, "가위");
+    }
 
     public UpgradeManager(DF_Main plugin) {
         this.plugin = plugin;
@@ -175,7 +276,7 @@ public class UpgradeManager {
         abilityManager.forceEquipAndCleanup(player, trident);
 
         abilityManager.setCooldown(player, SpecialAbilityManager.MODE_SWITCH_COOLDOWN_KEY, SpecialAbilityManager.MODE_SWITCH_COOLDOWN_SECONDS, "§7모드 변환");
-        
+
         player.playSound(player.getLocation(), Sound.ITEM_TRIDENT_THUNDER, 1.0f, 1.0f);
 
         final Color particleColor = newMode.equals("lightning_spear") ? Color.YELLOW : Color.BLUE;
@@ -239,36 +340,47 @@ public class UpgradeManager {
         String baseName;
         if (customName != null && !customName.isEmpty()) {
             baseName = customName;
-        } else if (meta.hasDisplayName()) {
-            String currentName = ChatColor.stripColor(meta.getDisplayName());
-            if (currentName.startsWith("전설의 ")) {
-                currentName = currentName.substring("전설의 ".length()).trim();
+        } else { // If no custom name, generate base name based on material
+            IUpgradeableProfile profile = profileRegistry.getProfile(material);
+
+            baseName = KOREAN_NAMES.get(material);
+
+
+            if (baseName == null) {
+                if (meta.hasDisplayName()) {
+                    String currentName = ChatColor.stripColor(meta.getDisplayName());
+                    if (currentName.startsWith("전설의 ")) {
+                        currentName = currentName.substring("전설의 ".length()).trim();
+                    }
+                    int modeIndex = currentName.lastIndexOf(" [");
+                    if (modeIndex != -1) {
+                        currentName = currentName.substring(0, modeIndex).trim();
+                    }
+                    baseName = currentName;
+                } else {
+                    String[] words = material.name().toLowerCase().split("_");
+                    StringBuilder sb = new StringBuilder();
+                    for (String word : words) {
+                        sb.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1)).append(" ");
+                    }
+                    baseName = sb.toString().trim();
+                }
             }
-            int modeIndex = currentName.lastIndexOf(" [");
-            if (modeIndex != -1) {
-                currentName = currentName.substring(0, modeIndex).trim();
-            }
-            baseName = currentName;
-        } else {
-            // Material 이름을 보기 좋게 변환 (예: NETHERITE_SWORD -> Netherite Sword)
-            String[] words = material.name().toLowerCase().split("_");
-            StringBuilder sb = new StringBuilder();
-            for (String word : words) {
-                sb.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1)).append(" ");
-            }
-            baseName = sb.toString().trim();
         }
 
+        String finalName;
         if (level >= MAX_UPGRADE_LEVEL) {
             String colorCode = (customColorChar != null) ? "§" + customColorChar : "§6";
-            // 커스텀 이름이 없을 때만 '전설의' 접두사 추가
             if (customName == null || customName.isEmpty()) {
-                return colorCode + "전설의 " + baseName;
+                finalName = colorCode + "전설의 " + baseName;
+            } else {
+                finalName = colorCode + baseName;
             }
-            return colorCode + baseName;
         } else {
-            return "§f" + baseName;
+            finalName = "§f" + baseName;
         }
+
+        return finalName;
     }
 
     private List<String> generateLore(IUpgradeableProfile profile, ItemStack item, ItemMeta meta, int level) {
@@ -405,7 +517,7 @@ public class UpgradeManager {
             }
             legendaryName = "§6전설의 " + sb.toString().trim();
         }
-        
+
         Component hoverableItemName = LegacyComponentSerializer.legacySection().deserialize(legendaryName)
                 .hoverEvent(item.asHoverEvent());
 

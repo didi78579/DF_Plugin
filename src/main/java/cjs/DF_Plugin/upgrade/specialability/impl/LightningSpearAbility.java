@@ -69,6 +69,8 @@ public class LightningSpearAbility implements ISpecialAbility {
 
     public static final String PROJECTILE_META_KEY = "df_lightning_spear_projectile";
     public static final String FLOATING_TRIDENT_META_KEY = "df_floating_trident";
+    /** 돌아오는 뇌창을 흡수하는 거리 = 현재 속도 + 이 값(블록). 몸에 닿기 전에 흡수하기 위한 여유 거리 */
+    private static final double CATCH_MARGIN = 3.0;
 
     @Override
     public void onEquip(Player player, ItemStack item) {
@@ -308,6 +310,7 @@ public class LightningSpearAbility implements ISpecialAbility {
     private void trackAndHandleReturn(Trident trident, Player player) {
         BukkitTask returnTask = new BukkitRunnable() {
             int ticksLived = 0;
+            double lastDistance = Double.MAX_VALUE;
 
             private void cleanupAndCancel() {
                 projectileReturnTasks.remove(trident.getUniqueId());
@@ -327,6 +330,10 @@ public class LightningSpearAbility implements ISpecialAbility {
                 }
 
                 if (!trident.isValid()) {
+                    // 흡수 전에 바닐라가 주워버린 경우: 들어온 일반 삼지창 아이템을 회수하고 충전으로 처리합니다.
+                    if (lastDistance < 8.0 && removeOnePlainTrident(player)) {
+                        assimilateReturningTrident(trident, player);
+                    }
                     cleanupAndCancel();
                     return;
                 }
@@ -339,14 +346,53 @@ public class LightningSpearAbility implements ISpecialAbility {
                     return;
                 }
 
-                if (ticksLived++ > 10 && trident.getLocation().distanceSquared(player.getEyeLocation()) < 2.0 * 2.0) {
-                    assimilateReturningTrident(trident, player);
-                    cleanupAndCancel();
+                ticksLived++;
+                lastDistance = trident.getLocation().distance(player.getEyeLocation());
+                // 충성으로 돌아오는 삼지창이 플레이어 몸에 닿으면 바닐라가 줍기 금지여도 인벤토리에 넣어버립니다.
+                // 그래서 닿기 한 틱 전(현재 속도 + 여유 거리 안)에 먼저 흡수합니다.
+                if (ticksLived > 10) {
+                    double catchDistance = trident.getVelocity().length() + CATCH_MARGIN;
+                    if (trident.getLocation().distanceSquared(player.getEyeLocation()) < catchDistance * catchDistance) {
+                        assimilateReturningTrident(trident, player);
+                        cleanupAndCancel();
+                    }
                 }
             }
         }.runTaskTimer(DF_Main.getInstance(), 1L, 1L);
 
         projectileReturnTasks.put(trident.getUniqueId(), returnTask);
+    }
+
+    /**
+     * 돌아온 뇌창 투사체를 플레이어가 아이템으로 줍지 못하게 하고, 대신 충전량으로 흡수합니다.
+     * (충성 삼지창은 픽업 금지 상태여도 주인에게는 아이템으로 들어가는 바닐라 동작이 있음)
+     */
+    public void handleReturnPickup(Trident trident, Player player) {
+        BukkitTask returnTask = projectileReturnTasks.remove(trident.getUniqueId());
+        if (returnTask != null) {
+            returnTask.cancel();
+        }
+        Set<Trident> projectiles = activeProjectiles.get(player.getUniqueId());
+        if (projectiles != null) {
+            projectiles.remove(trident);
+        }
+        assimilateReturningTrident(trident, player);
+    }
+
+    /** 인벤토리에서 메타데이터가 없는 일반 삼지창(뇌창 투사체가 주워진 것) 1개를 제거합니다. 강화 삼지창은 건드리지 않습니다. */
+    private boolean removeOnePlainTrident(Player player) {
+        ItemStack[] contents = player.getInventory().getContents();
+        for (int i = 0; i < contents.length; i++) {
+            ItemStack stack = contents[i];
+            if (stack == null || stack.getType() != Material.TRIDENT || stack.hasItemMeta()) continue;
+            if (stack.getAmount() > 1) {
+                stack.setAmount(stack.getAmount() - 1);
+            } else {
+                player.getInventory().setItem(i, null);
+            }
+            return true;
+        }
+        return false;
     }
 
     private void assimilateReturningTrident(Trident returningTrident, Player player) {

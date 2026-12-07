@@ -24,19 +24,16 @@ public final class CustomItemFactory {
     public static final NamespacedKey MAIN_PYLON_CORE_KEY = new NamespacedKey(DF_Main.getInstance(), "main_pylon_core");
     public static final NamespacedKey AUXILIARY_PYLON_CORE_KEY = new NamespacedKey(DF_Main.getInstance(), "auxiliary_pylon_core");
     public static final NamespacedKey RETURN_SCROLL_KEY = new NamespacedKey(DF_Main.getInstance(), "return_scroll");
-    public static final NamespacedKey DEMON_SOUL_KEY = new NamespacedKey(DF_Main.getInstance(), "demon_soul");
-    public static final NamespacedKey DRAGONS_HEART_KEY = new NamespacedKey(DF_Main.getInstance(), "dragons_heart");
     public static final NamespacedKey OBSIDIAN_POTION_KEY = new NamespacedKey(DF_Main.getInstance(), "obsidian_potion");
 
     // --- Item Stat Keys (for SpecialItemListener) ---
     public static final NamespacedKey BONUS_DAMAGE_KEY = new NamespacedKey(DF_Main.getInstance(), "bonus_damage");
+    public static final NamespacedKey MAGIC_DAMAGE_KEY = new NamespacedKey(DF_Main.getInstance(), "magic_damage");
     public static final NamespacedKey BONUS_HEALTH_KEY = new NamespacedKey(DF_Main.getInstance(), "bonus_health");
     public static final NamespacedKey BONUS_CDR_KEY = new NamespacedKey(DF_Main.getInstance(), "bonus_cdr");
     public static final NamespacedKey BONUS_GENERIC_REDUCTION_KEY = new NamespacedKey(DF_Main.getInstance(), "bonus_generic_reduction");
     public static final NamespacedKey BONUS_SKILL_REDUCTION_KEY = new NamespacedKey(DF_Main.getInstance(), "bonus_skill_reduction");
     public static final NamespacedKey BONUS_SPEED_KEY = new NamespacedKey(DF_Main.getInstance(), "bonus_speed");
-    public static final NamespacedKey DEMON_SOUL_USES_KEY = new NamespacedKey(DF_Main.getInstance(), "demon_soul_uses");
-    public static final NamespacedKey DRAGONS_HEART_USES_KEY = new NamespacedKey(DF_Main.getInstance(), "dragons_heart_uses");
 
     private CustomItemFactory() {
         // 유틸리티 클래스는 인스턴스화할 수 없습니다.
@@ -68,22 +65,6 @@ public final class CustomItemFactory {
         return createItem(Material.GLOBE_BANNER_PATTERN, "§b귀환 주문서", RETURN_SCROLL_KEY, Enchantment.FORTUNE, "§7가문 파일런 영역 내의 안전한 곳으로", "§7자신을 소환합니다.", "", "§e[사용법] §f손에 들고 우클릭하여 사용합니다.", "§c(시전 중 이동하거나 피격 시 취소)");
     }
 
-    /**
-     * '악마의 영혼' 아이템을 생성합니다.
-     * @return 생성된 악마의 영혼 ItemStack.
-     */
-    public static ItemStack createDemonSoul() {
-        return createItem(Material.SOUL_LANTERN, "§4악마의 영혼", DEMON_SOUL_KEY, Enchantment.LURE, "§7마계에서 타락한 영혼의 파편.");
-    }
-
-    /**
-     * '용의 심장' 아이템을 생성합니다.
-     * @return 생성된 용의 심장 ItemStack.
-     */
-    public static ItemStack createDragonsHeart() {
-    return createItem(Material.ENDERMAN_SPAWN_EGG, "§d용의 심장", DRAGONS_HEART_KEY, Enchantment.LURE, "§7드래곤의 힘이 응축된 심장.");
-    }
-
     public static ItemStack createObsidianPotion() {
         ItemStack potion = new ItemStack(Material.POTION);
         PotionMeta meta = (PotionMeta) potion.getItemMeta();
@@ -112,14 +93,6 @@ public final class CustomItemFactory {
         return hasKey(item, RETURN_SCROLL_KEY);
     }
 
-    public static boolean isDemonSoul(ItemStack item) {
-        return hasKey(item, DEMON_SOUL_KEY);
-    }
-
-    public static boolean isDragonsHeart(ItemStack item) {
-        return hasKey(item, DRAGONS_HEART_KEY);
-    }
-    
     public static boolean isObsidianPotion(ItemStack item) {
         return hasKey(item, OBSIDIAN_POTION_KEY);
     }

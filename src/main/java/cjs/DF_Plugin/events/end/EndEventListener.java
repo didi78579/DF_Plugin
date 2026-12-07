@@ -73,8 +73,8 @@ public class EndEventListener implements Listener {
     @EventHandler
     public void onDragonDeath(EntityDeathEvent event) {
         if (event.getEntity() instanceof EnderDragon) {
-
-            endEventManager.triggerDragonDefeatSequence();
+            Player killer = ((EnderDragon) event.getEntity()).getKiller();
+            endEventManager.triggerDragonDefeatSequence(killer);
         }
     }
 }

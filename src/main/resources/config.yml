@@ -56,15 +56,16 @@ upgrade:
   special-abilities:
     super_jump:       { cooldown: 10.0, charges: 1, details: { charge-time-seconds: 2.0, jump-velocity: 2.0 } }
     double_jump:      { cooldown: 30.0, charges: 0, details: { dash-velocity-multiplier: 1.2, dash-y-velocity: 0.5 } }
-    supercharge:      { cooldown: 10.0, charges: 1, details: { charge-time-seconds: 5.0, charged-duration-seconds: 5.0, damage: 20.0, target-knockback-strength: 1.5, shooter-knockback-strength: 0.8 } }
+    supercharge:      { cooldown: 0.0, charges: 1, details: { charge-time-seconds: 5.0, charged-duration-seconds: 5.0, damage: 20.0, target-knockback-strength: 1.5, shooter-knockback-strength: 0.8, sonic-wave-range: 45.0, sonic-wave-step: 3.0, arrow-velocity: 4.5 } }
     passive_absorption: { cooldown: 0.0, charges: 0, details: { no-damage-delay-seconds: 20, regen-interval-seconds: 4, max-shields: 4 } }
-    laser_shot:       { cooldown: 0.0,  charges: 0, details: { required-level: 10, velocity-multiplier: 3.0, glow-duration-seconds: 10 } }
+    laser_shot:       { cooldown: 0.0,  charges: 0, details: { required-level: 10, glow-duration-seconds: 0.5 } }
     backflow:         { cooldown: 300.0, details: { effect-duration-seconds: 3.0, radius: 8.0, pull-strength: 2.5, normal-damage-per-second: 10.0, current-health-percent-damage: 60.0 } }
     lightning_spear:  { cooldown: 0.1,  charges: 0, details: { max-charges: 5, stack-duration-seconds: 30.0, extra-physical-damage: 8.0, lightning-damage: 16.0, timeout-seconds: 10.0, orbit-radius: 1.9, sprint-orbit-radius: 1.5 } }
     vampirism:        { cooldown: 90.0, charges: 1, details: { health-steal-percent: 40.0, damage-multiplier: 0.5 } }
     shield_bash:      { cooldown: 75.0, charges: 1, details: { dash-strength: 4.0, shockwave-delay-ticks: 6, shockwave-radius-x: 3.0, shockwave-radius-y: 2.0, shockwave-radius-z: 3.0, launch-strength: 1.2 } }
+    shield_breaker:   { cooldown: 90.0, charges: 1, details: { shield-cooldown-seconds: 30 } }
     stun:             { cooldown: 120.0, charges: 1, details: { duration-seconds: 1.5 } }
-    grappling_hook:   { cooldown: 120.0, charges: 4, details: { range: 30, pull-strength: 2.5 } }
+    grappling_hook:   { cooldown: 120.0, charges: 4, details: { range: 30, pull-strength: 2.5, arrival-distance: 1.25, max-travel-ticks: 80, stop-offset: 1.2, hang-dash-strength: 2.1, hang-dash-y-velocity: 0.45 } }
     grab:             { cooldown: 30.0, charges: 1, details: { pull-strength: 2.5, cast-velocity-multiplier: 3.0, cast-max-velocity: 10.0, upward-force: 1.2, max-pull-strength: 10.0 } }
     cleansing:        { cooldown: 60.0, charges: 1, details: { shield-cooldown-seconds: 30 } }
     regeneration:     { cooldown: 1.0,  charges: 0, details: { duration-seconds: 30, amplifier: 0 } }
@@ -82,8 +83,7 @@ upgrade:
     shovel: { efficiency-per-level: 0.5, unbreaking-per-level: 0.5 }
     axe: { efficiency-per-level: 0.5, unbreaking-per-level: 0.5 }
     hoe: { efficiency-per-level: 0.5, unbreaking-per-level: 0.5 }
-    bow: { passive-current-health-damage-percent-per-level: 1.5, passive-current-health-damage-max-percent: 15.0, passive-max-health-damage-percent-per-level: 1.5, passive-max-health-damage-max-percent: 15.0 }
-    crossbow: { damage-per-level: 0.5 }
+    bow: { critical-damage-percent-per-level: 20.0, head-hitbox-margin: 0.35 }
     trident: { slowness-duration-seconds: 3.0, slowness-level: 2, spread-radius: 3.0, spread-velocity-multiplier: 0.1, riptide-velocity-multiplier: 1.0 }
     fishing_rod: { velocity-bonus-per-level: 0.4 }
     shield: { unbreaking-per-level: 1.0 }
@@ -97,8 +97,8 @@ pylon:
   max-pylons-per-clan: 4
   # 파일런 설치 조건
   installation:
-    # 해수면(y=63) 이하에만 설치 가능하도록 강제
-    require-below-sea-level: true
+    # 주/보조 파일런의 설치 최대 Y 좌표 (해당 높이 포함)
+    max-height: 96
     # 주 파일런 기반 블록 (BEACON을 활성화할 수 있는 블록이어야 합니다: IRON_BLOCK, GOLD_BLOCK, DIAMOND_BLOCK, EMERALD_BLOCK, NETHERITE_BLOCK)
     main-core-base-material: "DIAMOND_BLOCK"
     # 보조 파일런 기반 블록 (위와 동일)
@@ -206,6 +206,12 @@ items:
 # ==================================================================
 # 보스 & 이벤트 (Bosses & Events)
 # ==================================================================
+# 원거리 무기 패치: 활·쇠뇌 화살 속도 배율 (keep-damage: true면 속도가 올라도 피해는 그대로)
+ranged-patch:
+  enabled: true
+  bow-speed-multiplier: 4.0
+  crossbow-speed-multiplier: 2.0
+  keep-damage: true
 boss-mob-strength:
   ender_dragon: 3.0
   wither: 3.0
@@ -214,19 +220,31 @@ events:
   rift:
     # 이벤트 활성화 여부
     enabled: true
-    
-    cooldown-hours: 8
+
+    # 게임 시작 후 첫 균열, 그리고 균열이 닫힌 뒤 다음 균열까지의 시간 (이 범위에서 랜덤, 시간)
+    min-cooldown-hours: 8
+    max-cooldown-hours: 12
     # 제단 생성 후 보급(알 파괴 가능)까지의 대기 시간 (시간)
     spawn-delay-hours: 1
     # 알을 파괴하는 데 걸리는 시간 (초)
     break-duration-seconds: 8
     # 알 파괴 후 제단이 사라지기까지의 시간 (분)
     cleanup-delay-minutes: 1
-# config.yml
-
-  underworld:
-    # MythicMobs에 설정된 보스의 내부 이름(Internal Name)을 입력하세요.
-    boss-name: "MakaeMaster"
+    # 균열 보상: 제단의 드래곤 알을 주우면 아래 목록 중 하나가 풀인첸트 10강으로 지급됩니다
+    # 균열 보상 (드래곤 알을 주우면 아래 중 하나가 10강으로 지급됩니다)
+    # 형식: "아이템 인챈트:레벨 인챈트:레벨 ..."  (인챈트 이름은 마인크래프트 ID)
+    # 강화 시스템이 붙이는 인챈트(삼지창 급류, 철퇴 돌풍 등)는 자동으로 붙습니다.
+    reward-items:
+      - "NETHERITE_SWORD sharpness:5 fire_aspect:2 sweeping_edge:3 looting:3"
+      - "NETHERITE_SPEAR sharpness:5 lunge:3 looting:3 fire_aspect:2"
+      - "TRIDENT sharpness:5 impaling:5"
+      - "MACE density:5 sharpness:5 wind_burst:3 fire_aspect:2"
+      - "BOW power:5 multishot:1 flame:1 piercing:3 infinity:1"
+      - "CROSSBOW power:5 quick_charge:3 multishot:1 flame:1 piercing:3 infinity:1"
+      - "NETHERITE_HELMET protection:4 projectile_protection:4 fire_protection:4 respiration:3 aqua_affinity:1"
+      - "NETHERITE_CHESTPLATE protection:4 projectile_protection:4 fire_protection:4"
+      - "NETHERITE_LEGGINGS protection:4 projectile_protection:4 fire_protection:4 swift_sneak:3"
+      - "NETHERITE_BOOTS protection:4 projectile_protection:4 fire_protection:4 feather_falling:4 depth_strider:3 soul_speed:3"
 # ==================================================================
 # 엔드 이벤트 (End Event)
 # ==================================================================
@@ -261,3 +279,25 @@ utility:
   kill-log-enabled: true
   # 전체 채팅 비활성화
   chat-disabled: true
+# ==================================================================
+# 디스코드 연동 (마크 안에서 /df admin discord 로 설정, 플레이어는 /df discord 로 계정 연동)
+# 봇 토큰·채널·계정 연동 정보는 config가 아닌 discord.yml 에 저장됩니다.
+# ==================================================================
+discord:
+  global-alerts:
+    game: true
+    rift: true
+    end: true
+    death: true
+    clan: true
+    server: true
+  team-alerts:
+    pylon-intrusion: true
+    pylon-destroyed: true
+    member-death: true
+    member-revive: true
+    pylon-retrieval: true
+    pylon-install: true
+  # 같은 가문에 침입 경보를 다시 보내기까지의 최소 간격 (초)
+  intrusion-cooldown-seconds: 60
+

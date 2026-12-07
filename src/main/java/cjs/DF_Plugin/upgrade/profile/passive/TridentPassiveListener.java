@@ -12,7 +12,10 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
+import org.bukkit.event.player.PlayerPickupArrowEvent;
 import org.bukkit.event.player.PlayerRiptideEvent;
+import cjs.DF_Plugin.upgrade.specialability.ISpecialAbility;
+import cjs.DF_Plugin.upgrade.specialability.impl.LightningSpearAbility;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.metadata.FixedMetadataValue;
 import org.bukkit.potion.PotionEffect;
@@ -67,6 +70,38 @@ public class TridentPassiveListener implements Listener {
             // 원본 삼지창에도 패시브 효과 키를 부여합니다.
             trident.setMetadata(TRIDENT_PASSIVE_LEVEL_KEY, new FixedMetadataValue(plugin, level));
             launchAdditionalTridents(player, level, trident.getVelocity());
+        }
+    }
+
+    /**
+     * 플러그인이 만든 삼지창(뇌창 투사체, 공전 삼지창, 추가 투사체)이 아이템으로 들어오지 않게 합니다.
+     * 충성 삼지창은 픽업 금지(DISALLOWED)여도 돌아올 때 주인에게 아이템으로 들어가기 때문입니다.
+     */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onPickupPluginTrident(PlayerPickupArrowEvent event) {
+        if (!(event.getArrow() instanceof Trident trident)) return;
+
+        if (trident.hasMetadata(LightningSpearAbility.PROJECTILE_META_KEY)) {
+            event.setCancelled(true);
+            ISpecialAbility ability = plugin.getSpecialAbilityManager().getRegisteredAbility("lightning_spear");
+            if (ability instanceof LightningSpearAbility lightningSpear) {
+                lightningSpear.handleReturnPickup(trident, event.getPlayer());
+            } else {
+                trident.remove();
+            }
+            return;
+        }
+
+        if (trident.hasMetadata(LightningSpearAbility.FLOATING_TRIDENT_META_KEY)) {
+            event.setCancelled(true);
+            return;
+        }
+
+        // 강화 패시브로 추가 발사된 삼지창 (원본 삼지창은 픽업 허용 상태라 제외)
+        if (trident.hasMetadata(TRIDENT_PASSIVE_LEVEL_KEY)
+                && trident.getPickupStatus() == AbstractArrow.PickupStatus.DISALLOWED) {
+            event.setCancelled(true);
+            trident.remove();
         }
     }
 

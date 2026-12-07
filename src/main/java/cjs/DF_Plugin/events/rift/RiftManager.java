@@ -30,6 +30,8 @@ public class RiftManager {
     private BossBar altarStateBossBar;
     private BukkitTask altarStateUpdateTask;
     private double breakingProgress = 1.0;
+    /** 현재 진행 중인 균열의 시작 시각. 대기시간 넘기기(skip) 시 앞당겨집니다. */
+    private long activeStartTime;
 
     private static final String CONFIG_PATH_ROOT = "events.rift.";
     private static final String CONFIG_PATH_ACTIVE = CONFIG_PATH_ROOT + "active";
@@ -79,6 +81,9 @@ public class RiftManager {
                 buildAltarStructure(shouldEggBeSpawned);
 
                 activateAltar(startTime, shouldEggBeSpawned);
+            }).exceptionally(ex -> {
+                plugin.getLogger().log(Level.SEVERE, "[차원의 균열] 이벤트 재개 중 오류가 발생했습니다.", ex);
+                return null;
             });
         } else if (eventConfig.contains(CONFIG_PATH_ROOT + "altar-blocks")) {
             plugin.getLogger().warning("[차원의 균열] 이전 이벤트에서 남은 제단 데이터를 발견했습니다. 정리를 시작합니다...");
@@ -121,12 +126,16 @@ public class RiftManager {
             saveAltarData();
 
             Bukkit.broadcastMessage("§d[차원의 균열] §f차원의 어딘가가 불안정합니다.");
+            cjs.DF_Plugin.discord.DiscordManager.sendGlobal(cjs.DF_Plugin.discord.DiscordManager.GlobalAlert.RIFT, "🌀 차원의 균열 발생", "차원의 어딘가가 불안정합니다. 가문 창고의 나침반이 균열을 가리킵니다.", cjs.DF_Plugin.discord.DiscordManager.COLOR_RIFT);
             placeRiftCompassInStorages();
 
             Bukkit.getOnlinePlayers().forEach(p -> p.playSound(p.getLocation(), Sound.BLOCK_GLASS_BREAK, 1.0f, 0.5f));
             plugin.getLogger().info("[차원의 균열] 제단 생성 성공. 위치: " + groundLocation.getBlockX() + ", " + groundLocation.getBlockY() + ", " + groundLocation.getBlockZ());
 
             activateAltar(startTime, false);
+        }).exceptionally(ex -> {
+            plugin.getLogger().log(Level.SEVERE, "[차원의 균열] 제단 생성 중 오류가 발생했습니다.", ex);
+            return null;
         });
     }
 
@@ -234,6 +243,7 @@ public class RiftManager {
     }
 
     private void activateAltar(long startTime, boolean initialEggState) {
+        this.activeStartTime = startTime;
         long eventDurationMillis = TimeUnit.HOURS.toMillis(plugin.getGameConfigManager().getConfig().getLong("events.rift.spawn-delay-hours", 1));
 
         altarStateBossBar = Bukkit.createBossBar("§d차원의 균열이 점점 커지고 있습니다...", BarColor.PURPLE, BarStyle.SOLID);
@@ -257,7 +267,7 @@ public class RiftManager {
                 }
 
                 if (!eggSpawned) {
-                    long elapsedTime = System.currentTimeMillis() - startTime;
+                    long elapsedTime = System.currentTimeMillis() - activeStartTime;
                     double progress = 1.0 - ((double) elapsedTime / eventDurationMillis);
 
                     if (progress <= 0) {
@@ -266,6 +276,7 @@ public class RiftManager {
                         altarStateBossBar.setTitle("§c이계의 알이 도착했습니다");
                         altarStateBossBar.setColor(BarColor.RED);
                         Bukkit.broadcastMessage("§d[차원의 균열] §f균열에서 강력한 기운이 감지됩니다!");
+                        cjs.DF_Plugin.discord.DiscordManager.sendGlobal(cjs.DF_Plugin.discord.DiscordManager.GlobalAlert.RIFT, "🥚 이계의 알 도착", "균열에서 강력한 기운이 감지됩니다! 이계의 알이 나타났습니다.", cjs.DF_Plugin.discord.DiscordManager.COLOR_RIFT);
                         Bukkit.getOnlinePlayers().forEach(p -> p.playSound(p.getLocation(), Sound.ENTITY_WITHER_SPAWN, 1.0f, 0.7f));
                     } else {
                         altarStateBossBar.setProgress(Math.max(0.0, Math.min(1.0, progress)));
@@ -277,10 +288,8 @@ public class RiftManager {
                 altarStateBossBar.setProgress(breakingProgress);
 
                 if (altarLocation.getBlock().getType() != Material.DRAGON_EGG) {
-                    Bukkit.broadcastMessage("§d[차원의 균열] §c알이 불안정하여 소멸했습니다!");
-                    cleanupAltar();
-                    this.cancel();
-                    return;
+                    // 스킬(역류 등)이나 외부 요인으로 알 블록이 바뀌어도 균열을 끝내지 않고 알을 복구합니다.
+                    altarLocation.getBlock().setType(Material.DRAGON_EGG, false);
                 }
                 
                 Player breakingPlayer = null;
@@ -335,6 +344,7 @@ public class RiftManager {
         cleanupBossBar();
 
         Bukkit.broadcastMessage("§d[차원의 균열] §f차원의 균열이 닫힙니다.");
+        cjs.DF_Plugin.discord.DiscordManager.sendGlobal(cjs.DF_Plugin.discord.DiscordManager.GlobalAlert.RIFT, "🌀 차원의 균열 닫힘", player.getName() + " 님이 이계의 알을 깨뜨려 균열이 닫혔습니다.", cjs.DF_Plugin.discord.DiscordManager.COLOR_RIFT);
         Bukkit.getOnlinePlayers().forEach(p -> p.playSound(p.getLocation(), Sound.ENTITY_WITHER_DEATH, 1.0f, 0.6f));
 
         altarLocation.clone().subtract(0, 2, 0).getBlock().setType(Material.AIR);
@@ -380,7 +390,10 @@ public class RiftManager {
         plugin.getEventDataManager().saveConfig();
 
         altarLocation = null;
-        plugin.getRiftScheduler().startNewCooldown();
+        // 게임이 진행 중일 때만 다음 균열 카운트다운을 시작합니다.
+        if (plugin.getGameStartManager().isGameStarted()) {
+            plugin.getRiftScheduler().startNewCooldown();
+        }
     }
 
     public void cleanupBossBar() {
@@ -423,7 +436,42 @@ public class RiftManager {
     }
 
     private List<ItemStack> generateRewards() {
-        return Collections.singletonList(new ItemStack(Material.DRAGON_EGG));
+        // 표식이 붙은 드래곤 알. 플레이어가 주우면 랜덤 풀인첸트 10강 무기로 바뀝니다 (SpecialItemListener).
+        return Collections.singletonList(RiftRewardWeapon.createRiftEgg());
+    }
+
+    /**
+     * 알이 나타나기까지의 대기시간을 건너뛰고 바로 알을 소환합니다.
+     * @return 건너뛰었으면 true, 이미 알이 있거나 이벤트가 없으면 false
+     */
+    public boolean skipEggWait() {
+        if (!isEventActive || altarLocation == null) return false;
+        if (altarLocation.getBlock().getType() == Material.DRAGON_EGG) return false;
+        long eventDurationMillis = TimeUnit.HOURS.toMillis(plugin.getGameConfigManager().getConfig().getLong("events.rift.spawn-delay-hours", 1));
+        this.activeStartTime = System.currentTimeMillis() - eventDurationMillis - 1000L;
+        plugin.getEventDataManager().getConfig().set(CONFIG_PATH_START_TIME, activeStartTime);
+        plugin.getEventDataManager().saveConfig();
+        return true;
+    }
+
+    /**
+     * 진행 중인 균열을 보상 없이 강제로 종료하고 제단을 즉시 정리합니다.
+     * @return 종료했으면 true, 진행 중인 균열이 없으면 false
+     */
+    public boolean forceEnd() {
+        if (!isEventActive) return false;
+        if (altarLocation != null && altarLocation.getBlock().getType() == Material.DRAGON_EGG) {
+            altarLocation.getBlock().setType(Material.AIR);
+        }
+        Bukkit.broadcastMessage("§d[차원의 균열] §f관리자에 의해 차원의 균열이 닫혔습니다.");
+        cjs.DF_Plugin.discord.DiscordManager.sendGlobal(cjs.DF_Plugin.discord.DiscordManager.GlobalAlert.RIFT, "🌀 차원의 균열 닫힘", "관리자에 의해 차원의 균열이 닫혔습니다.", cjs.DF_Plugin.discord.DiscordManager.COLOR_RIFT);
+        cleanupAltar();
+        return true;
+    }
+
+    /** 제단 구조물 또는 알 기둥(제단 위 3x3) 안의 블록인지. 폭발·피스톤 보호에 사용합니다. */
+    public boolean isRiftBlock(Location loc) {
+        return isAltarBlock(loc) || isProtectedZone(loc);
     }
 
     public boolean isEventActive() {

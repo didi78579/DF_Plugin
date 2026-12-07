@@ -19,7 +19,6 @@ public class BowProfile implements IUpgradeableProfile {
 
     @Override
     public void applyAttributes(ItemStack item, ItemMeta meta, int level) {
-        // 활은 현재 특별한 Attribute나 Enchantment 보너스가 없습니다.
     }
 
     @Override
@@ -27,17 +26,18 @@ public class BowProfile implements IUpgradeableProfile {
         if (level <= 0) {
             return Collections.emptyList();
         }
-        GameConfigManager configManager = DF_Main.getInstance().getGameConfigManager();
-        double percentPerLevel = configManager.getConfig().getDouble("upgrade.generic-bonuses.bow.passive-max-health-damage-percent-per-level", 1.5);
-        double maxPercent = configManager.getConfig().getDouble("upgrade.generic-bonuses.bow.passive-max-health-damage-max-percent", 15.0);
 
-        double healthPercentage = Math.min(percentPerLevel * level, maxPercent);
-        return List.of("§b적 체력에 비례한 추가 피해: " + String.format("%.1f", healthPercentage) + "%");
+        GameConfigManager configManager = DF_Main.getInstance().getGameConfigManager();
+        double percentPerLevel = configManager.getConfig()
+                .getDouble("upgrade.generic-bonuses.bow.critical-damage-percent-per-level", 20.0);
+        double criticalDamage = percentPerLevel * level;
+
+        return List.of("§b치명타 피해량: +" + String.format("%.0f", criticalDamage) + "%");
     }
 
     @Override
     public List<String> getBaseStatsLore(ItemStack item, int level, double baseValue) {
-        return new ArrayList<>(); // 도끼는 기본 스탯 로어를 표시하지 않음
+        return new ArrayList<>();
     }
 
     @Override

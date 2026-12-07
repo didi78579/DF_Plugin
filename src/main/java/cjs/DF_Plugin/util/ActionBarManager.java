@@ -4,6 +4,7 @@ import cjs.DF_Plugin.DF_Main;
 import cjs.DF_Plugin.upgrade.UpgradeManager;
 import cjs.DF_Plugin.upgrade.specialability.ISpecialAbility;
 import cjs.DF_Plugin.upgrade.specialability.SpecialAbilityManager;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -13,12 +14,34 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class ActionBarManager {
 
     private final SpecialAbilityManager specialAbilityManager;
     private final UpgradeManager upgradeManager;
+    private final Map<UUID, TemporaryMessage> temporaryMessages = new ConcurrentHashMap<>();
+
+    private record TemporaryMessage(Component message, long endTime) {
+        public boolean isStillActive() {
+            return System.currentTimeMillis() < endTime;
+        }
+    }
+
+    /**
+     * 액션바에 임시 메시지를 지정된 시간 동안 표시합니다.
+     * @param player 대상 플레이어
+     * @param message 표시할 메시지
+     * @param durationMillis 표시 시간 (밀리초)
+     */
+    public void sendTemporaryMessage(Player player, Component message, long durationMillis) {
+        temporaryMessages.put(player.getUniqueId(), new TemporaryMessage(message, System.currentTimeMillis() + durationMillis));
+    }
 
     public ActionBarManager(DF_Main plugin, SpecialAbilityManager specialAbilityManager) {
         this.specialAbilityManager = specialAbilityManager;
@@ -49,8 +72,18 @@ public class ActionBarManager {
             }
         }
 
-        // 2. 창을 들고 있지 않을 경우, 다른 정보들과 함께 기력을 %로 표시합니다.
+        // 2. 창을 들고 있지 않을 경우, 다른 정보들과 함께 표시합니다.
         List<Component> otherParts = new ArrayList<>();
+
+        // 임시 메시지 확인 및 추가
+        TemporaryMessage tempMsg = temporaryMessages.get(playerUUID);
+        if (tempMsg != null) {
+            if (tempMsg.isStillActive()) {
+                otherParts.add(tempMsg.message());
+            } else {
+                temporaryMessages.remove(playerUUID); // 만료된 메시지 제거
+            }
+        }
 
         // 쿨다운 정보 추가
         Map<String, SpecialAbilityManager.CooldownInfo> cooldowns = specialAbilityManager.getPlayerCooldowns(playerUUID);
@@ -68,7 +101,7 @@ public class ActionBarManager {
                         return;
                     }
                     int remainingSeconds = (int) Math.ceil(remainingMillis / 1000.0);
-                    otherParts.add(Component.text(String.format("%s: %d초", info.displayName(), remainingSeconds)));
+                    otherParts.add(LegacyComponentSerializer.legacySection().deserialize(String.format("%s: %d초", info.displayName(), remainingSeconds)));
                 }
             });
         }
@@ -94,7 +127,8 @@ public class ActionBarManager {
         }
 
         if (otherParts.isEmpty()) {
-            return;
+            player.sendActionBar(Component.empty()); // 표시할 정보가 없으면 액션바를 비웁니다.
+            return; // 여기서 종료
         }
 
         // 모든 정보를 한 줄로 조합하여 표시합니다.
@@ -105,7 +139,7 @@ public class ActionBarManager {
     private Component formatCharges(SpecialAbilityManager.ChargeInfo info) {
         // 능력에 설정된 표시 유형에 따라 포맷을 결정합니다.
         if (info.displayType() == ISpecialAbility.ChargeDisplayType.FRACTION) {
-            return Component.text(String.format("%s %d/%d", info.displayName(), info.current(), info.max()));
+            return LegacyComponentSerializer.legacySection().deserialize(String.format("%s %d/%d", info.displayName(), info.current(), info.max()));
         }
 
         // 점(dot)으로 표시합니다.
@@ -117,7 +151,7 @@ public class ActionBarManager {
             colorCode = displayName.substring(0, 2);
         }
 
-        Component component = Component.text(displayName + " ");
+        Component component = LegacyComponentSerializer.legacySection().deserialize(displayName + " ");
         for (int i = 0; i < info.max(); i++) {
             if (i < info.current()) {
                 component = component.append(Component.text("●").color(NamedTextColor.NAMES.value(colorCode.substring(1))));

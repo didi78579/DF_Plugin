@@ -72,13 +72,16 @@ public class PylonListener implements Listener {
             return;
         }
 
-        if (isMainCore) {
-            boolean requireBelowSeaLevel = plugin.getGameConfigManager().getConfig().getBoolean("pylon.installation.require-below-sea-level", true);
-            if (requireBelowSeaLevel && block.getLocation().getBlockY() >= block.getWorld().getSeaLevel()) {
-                player.sendMessage(PREFIX + "§c주 파일런 코어는 해수면 아래에만 설치할 수 있습니다.");
-                event.setCancelled(true);
-                return;
-            }
+        int maxHeight = plugin.getGameConfigManager().getConfig()
+                .getInt("pylon.installation.max-height", 96);
+        if (block.getY() > maxHeight) {
+            player.sendMessage(PREFIX + "§c파일런은 Y" + maxHeight + " 이하에만 설치할 수 있습니다.");
+            event.setCancelled(true);
+            return;
+        }
+
+        // 주 파일런은 가문당 1개만 둡니다. 이미 있으면 주 파일런 코어도 보조 파일런으로 설치됩니다.
+        if (isMainCore && !clan.hasMainPylon()) {
             plugin.getPylonManager().getRegistrationManager().registerPylon(player, block, clan, PylonType.MAIN_CORE);
 
         } else {
@@ -90,17 +93,13 @@ public class PylonListener implements Listener {
 
             boolean multiCoreEnabled = plugin.getGameConfigManager().getConfig().getBoolean("pylon.features.multi-core", false);
             if (!multiCoreEnabled) {
-                player.sendMessage(PREFIX + "§c서버에서 멀티 코어 기능이 비활성화되어 있어 보조 파일런을 설치할 수 없습니다.");
+                player.sendMessage(PREFIX + (isMainCore
+                        ? "§c주 파일런은 가문당 1개만 설치할 수 있습니다."
+                        : "§c서버에서 멀티 코어 기능이 비활성화되어 있어 보조 파일런을 설치할 수 없습니다."));
                 event.setCancelled(true);
                 return;
             }
 
-            boolean requireBelowSeaLevel = plugin.getGameConfigManager().getConfig().getBoolean("pylon.installation.require-below-sea-level", true);
-            if (requireBelowSeaLevel && block.getLocation().getBlockY() >= block.getWorld().getSeaLevel()) {
-                player.sendMessage(PREFIX + "§c보조 파일런은 해수면 아래에만 설치할 수 있습니다.");
-                event.setCancelled(true);
-                return;
-            }
 
             Location beaconLoc = block.getLocation();
             for (int x = -1; x <= 1; x++) {
@@ -120,6 +119,9 @@ public class PylonListener implements Listener {
             }
 
             // 보조 파일런 등록 로직을 PylonRegistrationManager에 위임합니다.
+            if (isMainCore) {
+                player.sendMessage(PREFIX + "§e이미 주 파일런이 있어 보조 파일런으로 설치됩니다.");
+            }
             plugin.getPylonManager().getRegistrationManager().registerPylon(player, block, clan, PylonType.AUXILIARY);
         }
     }
@@ -184,6 +186,8 @@ public class PylonListener implements Listener {
             clanManager.saveClanData(victimClan);
             attackerClan.broadcastMessage("§a" + victimClan.getFormattedName() + "§a 가문의 보조 파일런을 파괴했습니다!");
             victimClan.broadcastMessage("§c" + attackerClan.getFormattedName() + "§c 가문에 의해 보조 파일런이 파괴되었습니다!");
+            cjs.DF_Plugin.discord.DiscordManager.sendTeam(victimClan, cjs.DF_Plugin.discord.DiscordManager.TeamAlert.PYLON_DESTROYED, cjs.DF_Plugin.discord.DiscordManager.Mention.EVERYONE, "🔥 보조 파일런 파괴",
+                    attackerClan.getName() + " 가문에 의해 보조 파일런이 파괴되었습니다! (" + block.getX() + ", " + block.getY() + ", " + block.getZ() + ")", cjs.DF_Plugin.discord.DiscordManager.COLOR_PYLON);
 
             new org.bukkit.scheduler.BukkitRunnable() {
                 @Override

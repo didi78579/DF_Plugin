@@ -17,7 +17,6 @@ public class RecipeManager {
     private final NamespacedKey notchedAppleKey;
     private final NamespacedKey magicStoneKey;
     private final NamespacedKey upgradeStoneKey;
-    private final NamespacedKey dragonsHeartKey;
 
     public RecipeManager(DF_Main plugin) {
         this.plugin = plugin;
@@ -25,14 +24,12 @@ public class RecipeManager {
         this.notchedAppleKey = new NamespacedKey(plugin, "notched_apple_recipe");
         this.magicStoneKey = new NamespacedKey(plugin, "magic_stone_recipe");
         this.upgradeStoneKey = new NamespacedKey(plugin, "upgrade_stone_recipe");
-        this.dragonsHeartKey = new NamespacedKey(plugin, "dragons_heart");
     }
 
     public void updateRecipes() {
         updateNotchedAppleRecipe();
         updateMagicStoneRecipe();
         updateUpgradeStoneRecipe();
-        addCustomRecipes();
         removeVanillaRecipes();
     }
 
@@ -77,14 +74,6 @@ public class RecipeManager {
         Bukkit.addRecipe(recipe);
     }
 
-    private void addCustomRecipes() {
-        Bukkit.removeRecipe(dragonsHeartKey);
-        ShapedRecipe dragonsHeartRecipe = new ShapedRecipe(dragonsHeartKey, CustomItemFactory.createDragonsHeart());
-        dragonsHeartRecipe.shape("SSS", "SDS", "SSS");
-        dragonsHeartRecipe.setIngredient('S', new RecipeChoice.ExactChoice(UpgradeItems.createUpgradeStone(1)));
-        dragonsHeartRecipe.setIngredient('D', Material.DRAGON_EGG);
-        plugin.getServer().addRecipe(dragonsHeartRecipe);
-    }
 
     private void removeVanillaRecipes() {
         if (configManager.getConfig().getBoolean("items.disable-beacon-recipe", true)) {

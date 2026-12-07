@@ -1,4 +1,3 @@
-// C:/Users/CJS/IdeaProjects/DF_Plugin-2.0/src/main/java/cjs/DF_Plugin/upgrade/profile/type/ShovelProfile.java
 package cjs.DF_Plugin.upgrade.profile.type;
 
 import cjs.DF_Plugin.upgrade.UpgradeManager;
@@ -20,7 +19,6 @@ public class ShovelProfile implements IUpgradeableProfile {
         enchantBonuses.put(Enchantment.EFFICIENCY, 0.5);
         enchantBonuses.put(Enchantment.UNBREAKING, 0.5);
         UpgradeManager.applyCyclingEnchantments(meta, level, enchantBonuses);
-
     }
 
     @Override

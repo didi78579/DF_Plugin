@@ -35,10 +35,16 @@ public class SpectatorManager implements Listener {
      */
     public void setSpectator(Player player) {
         player.setGameMode(GameMode.SPECTATOR);
+        if (isExempt(player)) return; // 관리자는 자유롭게 관전합니다.
 
         // 즉시 다른 플레이어를 관전하도록 시도합니다.
         // 관전할 대상이 없을 경우, onPlayerMove 이벤트가 이동을 막아줍니다.
         trySetSpectatorTarget(player);
+    }
+
+    /** 관리자(OP 또는 df.admin 권한)는 관전 고정(다른 플레이어 시점 강제)을 받지 않습니다. */
+    public static boolean isExempt(Player player) {
+        return player.isOp() || player.hasPermission("df.admin");
     }
 
     /**
@@ -48,7 +54,7 @@ public class SpectatorManager implements Listener {
     @EventHandler
     public void onPlayerMove(PlayerMoveEvent event) {
         Player player = event.getPlayer();
-        if (player.getGameMode() == GameMode.SPECTATOR && player.getSpectatorTarget() == null) {
+        if (player.getGameMode() == GameMode.SPECTATOR && player.getSpectatorTarget() == null && !isExempt(player)) {
             // 플레이어가 자유롭게 움직이는 관전자 모드일 경우 이동을 취소합니다.
             // 단, 블록 단위 이동이 아니면 취소하지 않아 부드러운 시점 전환을 방해하지 않습니다.
             if (event.getFrom().getBlockX() != event.getTo().getBlockX() ||
@@ -67,6 +73,7 @@ public class SpectatorManager implements Listener {
         Player disconnectedPlayer = event.getPlayer();
         Bukkit.getOnlinePlayers().stream()
                 .filter(p -> p.getGameMode() == GameMode.SPECTATOR && disconnectedPlayer.equals(p.getSpectatorTarget()))
+                .filter(p -> !isExempt(p))
                 .forEach(this::trySetSpectatorTarget);
     }
 
@@ -75,7 +82,7 @@ public class SpectatorManager implements Listener {
      */
     @EventHandler
     public void onPlayerGameModeChange(PlayerGameModeChangeEvent event) {
-        if (event.getNewGameMode() == GameMode.SPECTATOR) {
+        if (event.getNewGameMode() == GameMode.SPECTATOR && !isExempt(event.getPlayer())) {
             // 다음 틱에 관전 대상을 설정하여, 게임 모드 변경이 완전히 적용된 후 실행되도록 합니다.
             new BukkitRunnable() {
                 @Override
@@ -118,7 +125,7 @@ public class SpectatorManager implements Listener {
             @Override
             public void run() {
                 for (Player player : Bukkit.getOnlinePlayers()) {
-                    if (player.getGameMode() == GameMode.SPECTATOR && player.getSpectatorTarget() == null) {
+                    if (player.getGameMode() == GameMode.SPECTATOR && player.getSpectatorTarget() == null && !isExempt(player)) {
                         trySetSpectatorTarget(player); // 주기적으로 관전할 플레이어를 찾아봅니다.
                     }
                 }

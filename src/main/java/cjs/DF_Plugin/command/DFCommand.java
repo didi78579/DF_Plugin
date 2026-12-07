@@ -45,6 +45,15 @@ public class DFCommand implements CommandExecutor {
                 return clanCommand.handle((Player) sender, subArgs);
             }
 
+            case "discord" -> {
+                if (!(sender instanceof Player)) {
+                    sender.sendMessage("§c[DF] §c플레이어만 사용할 수 있는 명령어입니다.");
+                    return true;
+                }
+                cjs.DF_Plugin.DF_Main.getInstance().getDiscordSetupUI().handlePlayer((Player) sender, subArgs);
+                return true;
+            }
+
             // --- 관리자 전용 명령어 ---
             case "admin" -> {
                 if (!sender.hasPermission("df.admin")) {

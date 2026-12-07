@@ -1,6 +1,5 @@
 package cjs.DF_Plugin.upgrade.profile.type;
 
-import cjs.DF_Plugin.DF_Main;
 import cjs.DF_Plugin.upgrade.profile.IUpgradeableProfile;
 import cjs.DF_Plugin.upgrade.specialability.ISpecialAbility;
 import cjs.DF_Plugin.upgrade.specialability.impl.LaserShotAbility;
@@ -24,9 +23,7 @@ public class CrossbowProfile implements IUpgradeableProfile {
     @Override
     public List<String> getPassiveBonusLore(ItemStack item, int level) {
         if (level > 0) {
-            double damagePerLevel = DF_Main.getInstance().getGameConfigManager().getConfig().getDouble("upgrade.generic-bonuses.crossbow.damage-per-level", 0.5);
-            double totalBonusDamage = damagePerLevel * level;
-            return List.of("§b추가 고정 피해: +" + String.format("%.1f", totalBonusDamage));
+            return List.of("§b다연발: " + level + "발 연사");
         }
         return Collections.emptyList();
     }

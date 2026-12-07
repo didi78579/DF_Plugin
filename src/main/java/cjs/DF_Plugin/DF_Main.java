@@ -27,6 +27,7 @@ import cjs.DF_Plugin.player.stats.PlayerConnectionManager;
 import cjs.DF_Plugin.player.stats.PlayerEvalGuiManager;
 import cjs.DF_Plugin.player.stats.StatsManager;
 import cjs.DF_Plugin.pylon.PylonManager;
+import cjs.DF_Plugin.pylon.beacongui.BeaconGUIManager;
 import cjs.DF_Plugin.pylon.beacongui.BeaconGUIListener;
 import cjs.DF_Plugin.pylon.beacongui.giftbox.GiftBoxManager;
 import cjs.DF_Plugin.pylon.beaconinteraction.*;
@@ -61,6 +62,8 @@ public final class DF_Main extends JavaPlugin {
     // --- Core & System Managers ---
     private GameConfigManager gameConfigManager;
     private GameModeManager gameModeManager;
+    private cjs.DF_Plugin.discord.DiscordManager discordManager;
+    private cjs.DF_Plugin.discord.DiscordSetupUI discordSetupUI;
     private WorldManager worldManager;
     private NetherManager netherManager;
     private RecipeManager recipeManager;
@@ -95,13 +98,14 @@ public final class DF_Main extends JavaPlugin {
     private EventDataManager eventDataManager;
 
 
+
     @Override
     public void onEnable() {
         instance = this;
 
         saveDefaultConfig();
 
-        getLogger().info("Enabling DarkForest 3.0...");
+        getLogger().info("Enabling DarkForest 4.5...");
 
         initializeManagers();
 
@@ -114,7 +118,7 @@ public final class DF_Main extends JavaPlugin {
         this.recipeManager.updateRecipes();
         this.worldManager.applyAllWorldSettings();
 
-        getLogger().info("DarkForest 3.0 plugin has been enabled!");
+        getLogger().info("DarkForest 4.5 plugin has been enabled!");
     }
 
     private void initializeManagers() {
@@ -122,6 +126,8 @@ public final class DF_Main extends JavaPlugin {
 
         gameConfigManager = new GameConfigManager(this);
         gameModeManager = new GameModeManager(this);
+        discordManager = new cjs.DF_Plugin.discord.DiscordManager(this);
+        discordSetupUI = new cjs.DF_Plugin.discord.DiscordSetupUI(this, discordManager);
         worldManager = new WorldManager(this);
         netherManager = new NetherManager(this);
         recipeManager = new RecipeManager(this);
@@ -136,6 +142,7 @@ public final class DF_Main extends JavaPlugin {
         gameStartManager = new GameStartManager(this);
         riftManager = new RiftManager(this);
 
+
         playerConnectionManager = new PlayerConnectionManager(this);
         playerDeathManager = new PlayerDeathManager(this);
         playerRespawnListener = new PlayerRespawnListener(this);
@@ -147,6 +154,7 @@ public final class DF_Main extends JavaPlugin {
         clanManager = new ClanManager(this);
         pylonManager = new PylonManager(this);
 
+
         specialAbilityManager = new SpecialAbilityManager(this);
         upgradeManager = new UpgradeManager(this);
         spectatorManager = new SpectatorManager(this);
@@ -154,7 +162,7 @@ public final class DF_Main extends JavaPlugin {
         actionBarManager = new ActionBarManager(this, specialAbilityManager);
 
         specialAbilityManager.registerAbilities();
-+
+
         getLogger().info("Managers initialized successfully.");
     }
 
@@ -181,6 +189,12 @@ public final class DF_Main extends JavaPlugin {
             registerUpgradeListeners();
         }
         if (isSystemEnabled("pylon", "파일런")) {
+            // PylonManager가 null인지 확인하는 로그 추가
+            if (pylonManager == null) {
+                getLogger().severe("PylonManager is NULL before registering PylonListeners!");
+            } else {
+                getLogger().info("PylonManager is NOT NULL before registering PylonListeners.");
+            }
             registerPylonListeners();
         }
         if (isSystemEnabled("events", "이벤트")) {
@@ -197,6 +211,8 @@ public final class DF_Main extends JavaPlugin {
     }
 
     private void registerCoreListeners() {
+        // 이전 플러그인 이름(df_plugin-*)으로 저장된 아이템 데이터 키를 현재 이름으로 옮깁니다.
+        getServer().getPluginManager().registerEvents(new cjs.DF_Plugin.util.LegacyKeyMigrator(this), this);
         getServer().getPluginManager().registerEvents(new GameRuleListener(this), this);
         getServer().getPluginManager().registerEvents(new BossMobListener(this), this);
         getServer().getPluginManager().registerEvents(new SpecialItemListener(this), this);
@@ -204,6 +220,12 @@ public final class DF_Main extends JavaPlugin {
         getServer().getPluginManager().registerEvents(playerDeathManager, this);
         getServer().getPluginManager().registerEvents(new PlayerDeathListener(), this);
         getServer().getPluginManager().registerEvents(new ChatControlListener(this), this);
+        getServer().getPluginManager().registerEvents(new cjs.DF_Plugin.world.RangedWeaponPatchListener(this), this);
+        getServer().getPluginManager().registerEvents(discordSetupUI, this);
+        getServer().getPluginManager().registerEvents(new cjs.DF_Plugin.discord.DiscordEventListener(this), this);
+        discordManager.startTasks();
+        cjs.DF_Plugin.discord.DiscordManager.sendGlobal(cjs.DF_Plugin.discord.DiscordManager.GlobalAlert.SERVER,
+                "🟢 서버 열림", "다크포레스트 서버가 열렸습니다. 접속할 수 있습니다!", cjs.DF_Plugin.discord.DiscordManager.COLOR_GAME);
     }
 
     private void registerUpgradeListeners() {
@@ -256,7 +278,7 @@ public final class DF_Main extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        getLogger().info("Disabling DarkForest 3.0...");
+        getLogger().info("Disabling DarkForest 4.5...");
         if (specialAbilityManager != null) {
             specialAbilityManager.cleanupAllActiveAbilities();
         }
@@ -274,10 +296,16 @@ public final class DF_Main extends JavaPlugin {
         if (playerDeathManager != null) playerDeathManager.saveAllData();
         if (specialAbilityManager != null) specialAbilityManager.saveAllData();
 
+        if (discordManager != null) {
+            // 서버 닫힘 알림을 보낸 뒤 전송이 끝날 때까지(최대 3초) 기다리고 종료합니다.
+            cjs.DF_Plugin.discord.DiscordManager.sendGlobal(cjs.DF_Plugin.discord.DiscordManager.GlobalAlert.SERVER,
+                    "🔴 서버 닫힘", "다크포레스트 서버가 닫혔습니다.", cjs.DF_Plugin.discord.DiscordManager.COLOR_DEATH);
+            discordManager.shutdown();
+        }
         if (clanDataManager != null) clanDataManager.saveConfig();
         if (playerDataManager != null) playerDataManager.saveConfig();
         if (inventoryDataManager != null) inventoryDataManager.saveConfig();
-        getLogger().info("DarkForest 3.0 plugin has been disabled.");
+        getLogger().info("DarkForest 4.5 plugin has been disabled.");
     }
 
     public ClanManager getClanManager() { return clanManager; }
@@ -292,6 +320,8 @@ public final class DF_Main extends JavaPlugin {
     public UpgradeManager getUpgradeManager() { return upgradeManager; }
     public SpecialAbilityManager getSpecialAbilityManager() { return specialAbilityManager; }
     public GameConfigManager getGameConfigManager() { return gameConfigManager; }
+    public cjs.DF_Plugin.discord.DiscordManager getDiscordManager() { return discordManager; }
+    public cjs.DF_Plugin.discord.DiscordSetupUI getDiscordSetupUI() { return discordSetupUI; }
     public GameModeManager getGameModeManager() { return gameModeManager; }
     public RecipeManager getRecipeManager() { return recipeManager; }
     public EnchantManager getEnchantManager() { return enchantManager; }

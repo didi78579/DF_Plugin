@@ -216,6 +216,11 @@ public class BackflowAbility implements ISpecialAbility {
         return originalBiomes;
     }
 
+    /** 차원의 균열 제단·알 기둥 블록인지. 역류가 이 블록들을 바꾸거나 되돌리지 않도록 합니다. */
+    private boolean isRiftBlock(Location loc) {
+        return DF_Main.getInstance().getRiftManager().isRiftBlock(loc);
+    }
+
     private List<Map<Location, BlockBackup>> backupBlocks(Location center, double radius) {
         final List<Map<Location, BlockBackup>> originalBlockChunks = new ArrayList<>();
         final int radiusInt = (int) Math.ceil(radius);
@@ -234,6 +239,7 @@ public class BackflowAbility implements ISpecialAbility {
                     for (int z = -backupRadius; z <= backupRadius; z++) {
                         if (x * x + z * z <= backupRadiusSq) {
                             Location loc = center.clone().add(x, currentYOffset, z);
+                            if (isRiftBlock(loc)) continue; // 차원의 균열 제단은 건드리지 않습니다.
                             Block block = loc.getBlock();
                             ItemStack[] contents = null;
                             if (block.getState() instanceof InventoryHolder) {
@@ -292,17 +298,21 @@ public class BackflowAbility implements ISpecialAbility {
                                     if (xOffset * xOffset + zOffset * zOffset > radiusSquared) continue;
                                     if (yOffset < upwardHeight) {
                                         Location blockLoc = center.clone().add(xOffset, yOffset, zOffset);
-                                        Block block = blockLoc.getBlock();
-                                        BlockData bubbleData = Material.BUBBLE_COLUMN.createBlockData();
-                                        ((BubbleColumn) bubbleData).setDrag(false);
-                                        block.setBlockData(bubbleData, false);
+                                        if (!isRiftBlock(blockLoc)) {
+                                            Block block = blockLoc.getBlock();
+                                            BlockData bubbleData = Material.BUBBLE_COLUMN.createBlockData();
+                                            ((BubbleColumn) bubbleData).setDrag(false);
+                                            block.setBlockData(bubbleData, false);
+                                        }
                                     }
                                     if (yOffset > 0 && yOffset <= downwardHeight) {
                                         Location blockLoc = center.clone().add(xOffset, -yOffset, zOffset);
-                                        Block block = blockLoc.getBlock();
-                                        BlockData bubbleData = Material.BUBBLE_COLUMN.createBlockData();
-                                        ((BubbleColumn) bubbleData).setDrag(false);
-                                        block.setBlockData(bubbleData, false);
+                                        if (!isRiftBlock(blockLoc)) {
+                                            Block block = blockLoc.getBlock();
+                                            BlockData bubbleData = Material.BUBBLE_COLUMN.createBlockData();
+                                            ((BubbleColumn) bubbleData).setDrag(false);
+                                            block.setBlockData(bubbleData, false);
+                                        }
                                     }
                                 }
                             }
@@ -313,13 +323,13 @@ public class BackflowAbility implements ISpecialAbility {
                                     if (distSq > radiusSquared && distSq <= Math.pow(airWallRadius, 2)) {
                                         if (yOffset < upwardHeight) {
                                             Location blockLoc = center.clone().add(xOffset, yOffset, zOffset);
-                                            if (blockLoc.getBlock().getType() != Material.AIR) {
+                                            if (!isRiftBlock(blockLoc) && blockLoc.getBlock().getType() != Material.AIR) {
                                                 blockLoc.getBlock().setType(Material.AIR, false);
                                             }
                                         }
                                         if (yOffset > 0 && yOffset <= downwardHeight) {
                                             Location blockLoc = center.clone().add(xOffset, -yOffset, zOffset);
-                                            if (blockLoc.getBlock().getType() != Material.AIR) {
+                                            if (!isRiftBlock(blockLoc) && blockLoc.getBlock().getType() != Material.AIR) {
                                                 blockLoc.getBlock().setType(Material.AIR, false);
                                             }
                                         }
@@ -332,7 +342,7 @@ public class BackflowAbility implements ISpecialAbility {
                                     for (double zOffsetLayer = -radius; zOffsetLayer <= radius; zOffsetLayer++) {
                                         if (xOffsetLayer * xOffsetLayer + zOffsetLayer * zOffsetLayer <= radiusSquared) {
                                             Location airLoc = center.clone().add(xOffsetLayer, airLayerY, zOffsetLayer);
-                                            airLoc.getBlock().setType(Material.AIR, false);
+                                            if (!isRiftBlock(airLoc)) airLoc.getBlock().setType(Material.AIR, false);
                                         }
                                     }
                                 }

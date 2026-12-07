@@ -61,9 +61,16 @@ public class GameStartManager {
     //    이후, 온라인 상태에서 바로 텔레포트된 플레이어는 이 상태를 'false'로 변경합니다.
     plugin.getPlayerDataManager().resetAllInitialTeleportFlags();
 
+        boolean isTeamMode = plugin.getGameModeManager().getCurrentGameMode() == cjs.DF_Plugin.events.game.settings.GameMode.TEAM_MODE;
+
     // [NEW] 게임 시작 시 모든 플레이어를 적절한 위치로 이동시키고 모드를 설정합니다.
         for (Player player : Bukkit.getOnlinePlayers()) {
             Clan playerClan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
+            if (isTeamMode && playerClan != null) {
+                player.kickPlayer("§a[알림] §a팀모드 게임이 시작되었습니다. 재접속하여 시작 지점으로 이동해주세요.");
+                continue;
+            }
+
             if (playerClan != null && playerClan.getLeader().equals(player.getUniqueId())) {
                 // 리더: 가문 시작 지점으로 텔레포트
                 Location startLoc = playerClan.getStartLocation();
@@ -86,6 +93,7 @@ public class GameStartManager {
             }
         }
         Bukkit.broadcastMessage("§a[알림] §f다크포레스트 게임이 시작되었습니다!");
+        cjs.DF_Plugin.discord.DiscordManager.sendGlobal(cjs.DF_Plugin.discord.DiscordManager.GlobalAlert.GAME, "🌲 게임 시작", "다크포레스트 게임이 시작되었습니다!", cjs.DF_Plugin.discord.DiscordManager.COLOR_GAME);
 
         saveState();
     }
@@ -116,6 +124,7 @@ public class GameStartManager {
             }
         }
         Bukkit.broadcastMessage("§6[알림] §e게임이 중지되었습니다!");
+        cjs.DF_Plugin.discord.DiscordManager.sendGlobal(cjs.DF_Plugin.discord.DiscordManager.GlobalAlert.GAME, "⏹ 게임 종료", "다크포레스트 게임이 종료되었습니다.", cjs.DF_Plugin.discord.DiscordManager.COLOR_GAME);
         saveState();
     }
 

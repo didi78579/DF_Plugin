@@ -28,7 +28,7 @@ public class SpecialAbilityManager {
 
     private final DF_Main plugin;
 
-                                                                                                            private final Map<UUID, Map<String, CooldownInfo>> playerCooldowns = new ConcurrentHashMap<>();
+    private final Map<UUID, Map<String, CooldownInfo>> playerCooldowns = new ConcurrentHashMap<>();
     private final Map<UUID, Map<String, ChargeInfo>> playerCharges = new ConcurrentHashMap<>();
     private final Map<UUID, Map<String, ItemStack>> lastActiveAbilities = new ConcurrentHashMap<>();
     private final Map<String, ISpecialAbility> registeredAbilities = new HashMap<>();
@@ -169,21 +169,25 @@ public class SpecialAbilityManager {
 
     public void registerAbilities() {
         registeredAbilities.clear();
+
+        // 프로필 기반 스킬 등록
         plugin.getUpgradeManager().getProfileRegistry().getAllProfiles()
                 .forEach(profile -> {
                     profile.getSpecialAbility().ifPresent(ability ->
-                            registeredAbilities.put(ability.getInternalName(), ability));
+                            registeredAbilities.putIfAbsent(ability.getInternalName(), ability));
 
                     profile.getAdditionalAbilities().forEach(ability ->
-                            registeredAbilities.put(ability.getInternalName(), ability));
+                            registeredAbilities.putIfAbsent(ability.getInternalName(), ability));
                 });
 
+        // 기타 스킬 등록
         ISpecialAbility totem = new TotemAbility();
         registeredAbilities.put(totem.getInternalName(), totem);
 
         ISpecialAbility passiveAbsorption = new cjs.DF_Plugin.upgrade.specialability.impl.PassiveAbsorptionAbility();
         registeredAbilities.put(passiveAbsorption.getInternalName(), passiveAbsorption);
 
+        // 리스너 등록
         for (ISpecialAbility ability : registeredAbilities.values()) {
             if (ability instanceof Listener) {
                 plugin.getServer().getPluginManager().registerEvents((Listener) ability, plugin);

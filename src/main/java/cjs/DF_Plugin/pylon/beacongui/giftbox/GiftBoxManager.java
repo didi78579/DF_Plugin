@@ -82,7 +82,12 @@ public class GiftBoxManager {
     private class GiftBoxRefillTask extends BukkitRunnable {
         @Override
         public void run() {
-            plugin.getClanManager().refillAllGiftBoxes(System.currentTimeMillis());
+            long refillTime = System.currentTimeMillis();
+            plugin.getClanManager().refillAllGiftBoxes(refillTime);
+
+            long cooldownMinutes = plugin.getGameConfigManager().getConfig().getLong("pylon.giftbox.cooldown-minutes", 5);
+            plugin.getGameStartManager().setNextGiftBoxRefillTime(refillTime + cooldownMinutes * 60 * 1000);
+            plugin.getGameStartManager().saveState();
         }
     }
 }

@@ -129,6 +129,7 @@ public class ResurrectGuiManager {
         }
 
         plugin.getPlayerDeathManager().resurrectPlayer(targetUUID);
+        if (plugin.getDiscordManager() != null) plugin.getDiscordManager().onMemberRevived(targetUUID);
 
         player.sendMessage(PREFIX + "§a" + targetPlayer.getName() + "님을 성공적으로 부활시켰습니다!");
 

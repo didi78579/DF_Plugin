@@ -6,6 +6,8 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerAdvancementDoneEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 
 public class ChatControlListener implements Listener {
 
@@ -15,10 +17,24 @@ public class ChatControlListener implements Listener {
         this.plugin = plugin;
     }
 
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        if (plugin.getGameConfigManager().getConfig().getBoolean("utility.chat-disabled", true)) {
+            event.joinMessage(null);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        if (plugin.getGameConfigManager().getConfig().getBoolean("utility.chat-disabled", true)) {
+            event.quitMessage(null);
+        }
+    }
+
     /**
      * 'utility.chat-disabled' 설정이 true일 경우 전체 채팅을 막습니다.
      */
-    @EventHandler(priority = EventPriority.HIGHEST)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onPlayerChat(AsyncPlayerChatEvent event) {
         boolean chatDisabled = plugin.getGameConfigManager().getConfig().getBoolean("utility.chat-disabled", true);
         if (chatDisabled) {

@@ -56,7 +56,7 @@ public class TridentProfile implements IUpgradeableProfile {
                 meta.addEnchant(Enchantment.LOYALTY, 3, true);
                 meta.addEnchant(Enchantment.CHANNELING, 1, true);
             }
-            // 이름에 모드 접미사 추가
+            // 이름에 모드 접미사 추가 (10강 이상에서만)
             String currentName = meta.hasDisplayName() ? meta.getDisplayName() : "삼지창";
 
             int modeIndex = currentName.lastIndexOf(" [");
@@ -64,18 +64,26 @@ public class TridentProfile implements IUpgradeableProfile {
                 currentName = currentName.substring(0, modeIndex).trim();
             }
 
-            String displayName = currentAbility.getDisplayName(); // e.g., "§3역류"
-            String colorCode = "§7"; // 기본 회색
-            if (displayName.length() >= 2 && displayName.charAt(0) == '§') {
-                colorCode = displayName.substring(0, 2);
+            if (level >= UpgradeManager.MAX_UPGRADE_LEVEL) {
+                String displayName = currentAbility.getDisplayName(); // e.g., "§3역류"
+                String colorCode = "§7"; // 기본 회색
+                if (displayName.length() >= 2 && displayName.charAt(0) == '§') {
+                    colorCode = displayName.substring(0, 2);
+                }
+                String abilityName = ChatColor.stripColor(displayName); // "역류"
+                meta.setDisplayName(currentName + " " + colorCode + "[" + abilityName + "]");
+            } else {
+                meta.setDisplayName(currentName);
             }
-            String abilityName = ChatColor.stripColor(displayName); // "역류"
-            meta.setDisplayName(currentName + " " + colorCode + "[" + abilityName + "]");
         }
         meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
     }
 
-    public List<String> getPassiveBonusLore(ItemStack item, int level, double bonusDamage) {
+    @Override
+    public List<String> getPassiveBonusLore(ItemStack item, int level) {
+        if (level > 0) {
+            return List.of("§b추가 투사체: +" + level + "개");
+        }
         return Collections.emptyList();
     }
 

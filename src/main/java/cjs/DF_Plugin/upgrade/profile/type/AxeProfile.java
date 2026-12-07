@@ -3,19 +3,24 @@ package cjs.DF_Plugin.upgrade.profile.type;
 import cjs.DF_Plugin.upgrade.UpgradeManager;
 import cjs.DF_Plugin.upgrade.profile.IUpgradeableProfile;
 import cjs.DF_Plugin.upgrade.specialability.ISpecialAbility;
-import cjs.DF_Plugin.upgrade.specialability.impl.CleansingAbility;
+import cjs.DF_Plugin.upgrade.specialability.impl.ShieldBreakerAbility;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 public class AxeProfile implements IUpgradeableProfile {
 
-    private static final ISpecialAbility CLEANSING_ABILITY = new CleansingAbility();
+    private static final ISpecialAbility SHIELD_BREAKER_ABILITY = new ShieldBreakerAbility();
 
     @Override
-    public void applyAttributes(org.bukkit.inventory.ItemStack item, ItemMeta meta, int level) {
-        // 1. 기존 인챈트 로직을 적용합니다.
+    public void applyAttributes(ItemStack item, ItemMeta meta, int level) {
         Map<Enchantment, Double> enchantBonuses = new LinkedHashMap<>();
         enchantBonuses.put(Enchantment.EFFICIENCY, 0.5);
         enchantBonuses.put(Enchantment.UNBREAKING, 0.5);
@@ -24,11 +29,16 @@ public class AxeProfile implements IUpgradeableProfile {
 
     @Override
     public Optional<ISpecialAbility> getSpecialAbility() {
-        return Optional.of(CLEANSING_ABILITY);
+        return Optional.of(SHIELD_BREAKER_ABILITY);
     }
 
     @Override
-    public List<String> getBaseStatsLore(org.bukkit.inventory.ItemStack item, int level, double baseValue) {
-        return new ArrayList<>(); // 도끼는 기본 스탯 로어를 표시하지 않음
+    public List<String> getPassiveBonusLore(ItemStack item, int level) {
+        return Collections.emptyList();
+    }
+
+    @Override
+    public List<String> getBaseStatsLore(ItemStack item, int level, double baseValue) {
+        return new ArrayList<>();
     }
 }

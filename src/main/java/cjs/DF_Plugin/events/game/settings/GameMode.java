@@ -6,7 +6,8 @@ public enum GameMode {
     DARKFOREST("darkforest", true, true, true), // 모든 시스템 활성화
     PYLON("pylon", true, false, false),         // 파일런 시스템만 활성화
     UPGRADE("upgrade", false, true, false),       // 강화 시스템만 활성화
-    PEACEFUL("peaceful", false, true, false);   // pylon, events 비활성화 (UPGRADE와 동일)
+    PEACEFUL("peaceful", false, true, false),   // pylon, events 비활성화 (UPGRADE와 동일)
+    TEAM_MODE("team_mode", true, false, false); // 팀 모드: 파일런 시스템 활성화, 나머지 비활성화
 
     private final String key;
     private final boolean pylonEnabled;
@@ -37,6 +38,10 @@ public enum GameMode {
     }
 
     public static GameMode fromString(String key) {
+        if ("team".equalsIgnoreCase(key)) {
+            return TEAM_MODE;
+        }
+
         return Arrays.stream(values())
                 .filter(mode -> mode.getKey().equalsIgnoreCase(key))
                 .findFirst()
