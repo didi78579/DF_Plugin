@@ -149,6 +149,11 @@ public class DiscordBot {
 
     /** 채널에 메시지를 보냅니다. mention이 있으면 내용에 넣고 해당 멘션만 허용합니다. */
     public void sendMessage(String channelId, String content, JsonObject embed, boolean allowEveryone, String mentionUserId) throws DiscordException {
+        sendMessageMentioning(channelId, content, embed, allowEveryone, mentionUserId == null ? java.util.List.of() : java.util.List.of(mentionUserId));
+    }
+
+    /** 여러 사람을 멘션(알림)할 수 있는 버전 */
+    public void sendMessageMentioning(String channelId, String content, JsonObject embed, boolean allowEveryone, java.util.Collection<String> mentionUserIds) throws DiscordException {
         JsonObject body = new JsonObject();
         if (content != null && !content.isEmpty()) body.addProperty("content", content);
         if (embed != null) {
@@ -160,9 +165,9 @@ public class DiscordBot {
         JsonArray parse = new JsonArray();
         if (allowEveryone) parse.add("everyone");
         allowed.add("parse", parse);
-        if (mentionUserId != null) {
+        if (!mentionUserIds.isEmpty()) {
             JsonArray users = new JsonArray();
-            users.add(mentionUserId);
+            mentionUserIds.forEach(users::add);
             allowed.add("users", users);
         }
         body.add("allowed_mentions", allowed);

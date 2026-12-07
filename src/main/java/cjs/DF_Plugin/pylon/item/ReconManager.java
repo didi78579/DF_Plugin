@@ -19,6 +19,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitRunnable;
 
 import java.util.*;
@@ -39,6 +40,7 @@ public class ReconManager implements Listener {
     private final Map<UUID, ItemStack> originalChestplates = new ConcurrentHashMap<>(); // Player UUID -> Original Chestplate
     private final Map<UUID, Long> returnTimers = new ConcurrentHashMap<>(); // Leader UUID -> Teleport Timestamp
     private static final String PREFIX = PluginUtils.colorize("&c[정찰] &f");
+    private static final org.bukkit.NamespacedKey RECON_ELYTRA_KEY = new org.bukkit.NamespacedKey(DF_Main.getInstance(), "recon_elytra");
 
     public ReconManager(DF_Main plugin) {
         this.plugin = plugin;
@@ -146,10 +148,9 @@ public class ReconManager implements Listener {
 
         party.forEach(p -> p.sendMessage(PREFIX + "발사!"));
 
-        if (party.size() > 1) {
-            List<UUID> partyUUIDs = party.stream().map(Player::getUniqueId).toList();
-            reconParties.put(leader.getUniqueId(), partyUUIDs);
-        }
+        // 혼자 사용해도 파티로 등록해야 착지 시 귀환 타이머가 시작됩니다.
+        List<UUID> partyUUIDs = party.stream().map(Player::getUniqueId).toList();
+        reconParties.put(leader.getUniqueId(), partyUUIDs);
     }
 
     @EventHandler
@@ -223,9 +224,29 @@ public class ReconManager implements Listener {
         }
     }
 
+    /**
+     * 정찰용 겉날개를 벗기고 원래 흉갑을 돌려줍니다.
+     * 이미 겉날개를 벗었으면(착지 후 다른 갑옷을 입은 경우 등) 지금 입은 갑옷은 건드리지 않습니다.
+     */
     private void restoreChestplate(Player player) {
         ItemStack original = originalChestplates.remove(player.getUniqueId());
-        player.getInventory().setChestplate(original); // original이 null일 수 있으며, 이는 정상입니다.
+        ItemStack current = player.getInventory().getChestplate();
+        if (isReconElytra(current)) {
+            player.getInventory().setChestplate(original);
+        } else if (original != null) {
+            // 흉갑 칸이 이미 차 있으면 원래 흉갑은 인벤토리로 (가득 차면 발밑에) 돌려줍니다.
+            player.getInventory().addItem(original).values()
+                    .forEach(left -> player.getWorld().dropItemNaturally(player.getLocation(), left));
+        }
+        // 인벤토리 어딘가에 남은 정찰용 겉날개도 정리합니다.
+        for (int i = 0; i < player.getInventory().getSize(); i++) {
+            if (isReconElytra(player.getInventory().getItem(i))) player.getInventory().setItem(i, null);
+        }
+    }
+
+    private boolean isReconElytra(ItemStack item) {
+        return item != null && item.getType() == Material.ELYTRA && item.hasItemMeta()
+                && item.getItemMeta().getPersistentDataContainer().has(RECON_ELYTRA_KEY, PersistentDataType.BYTE);
     }
 
     /**
@@ -353,6 +374,7 @@ public class ReconManager implements Listener {
             meta.setLore(Collections.singletonList("§7하늘을 정찰하기 위한 특수 겉날개."));
             meta.addEnchant(Enchantment.BINDING_CURSE, 1, true);
             meta.setUnbreakable(true);
+            meta.getPersistentDataContainer().set(RECON_ELYTRA_KEY, PersistentDataType.BYTE, (byte) 1);
             meta.addItemFlags(ItemFlag.HIDE_ENCHANTS, ItemFlag.HIDE_UNBREAKABLE);
             elytra.setItemMeta(meta);
         }

@@ -195,38 +195,90 @@ public class HarpoonAbility implements ISpecialAbility {
             }
         });
 
+        spawnFakeDebris(impactLocation, fallDistance);
+    }
+
+    /**
+     * 충격파 연출: 실제 블록은 건드리지 않고, 주변 지면 블록 모양의 가짜 블록(블록 디스플레이)을 튀어 오르게 합니다.
+     * 디스플레이는 저장되지 않으며 1.5초 안에 사라집니다.
+     */
+    private void spawnFakeDebris(Location impactLocation, double fallDistance) {
+        World world = impactLocation.getWorld();
+        if (world == null) return;
         int radius = 4;
-        double velocityMultiplier = Math.min(1.2, 0.6 + (fallDistance / 50.0));
+        double power = Math.min(1.2, 0.6 + (fallDistance / 50.0));
+        java.util.List<org.bukkit.entity.BlockDisplay> displays = new java.util.ArrayList<>();
+        java.util.List<Vector> velocities = new java.util.ArrayList<>();
+        java.util.List<Vector> spins = new java.util.ArrayList<>();
+
         for (int x = -radius; x <= radius; x++) {
-            for (int y = -radius; y <= radius; y++) {
-                for (int z = -radius; z <= radius; z++) {
-                    if (x * x + y * y + z * z > radius * radius) continue;
-                    Block block = impactLocation.clone().add(x, y, z).getBlock();
-                    Material blockType = block.getType();
+            for (int z = -radius; z <= radius; z++) {
+                if (x * x + z * z > radius * radius) continue;
+                if (random.nextDouble() > 0.7) continue; // 너무 빽빽하지 않게 일부만
 
-                    // 파일런 구조물인지 확인
-                    PylonAreaManager pylonAreaManager = DF_Main.getInstance().getPylonAreaManager();
-                    if (pylonAreaManager.isPylonStructureBlock(block.getLocation())) {
-                        continue;
+                // 이 위치의 지면(위가 비어 있는 가장 높은 블록)을 찾습니다.
+                Block ground = null;
+                for (int dy = 1; dy >= -2; dy--) {
+                    Block b = impactLocation.clone().add(x, dy, z).getBlock();
+                    if (b.getType().isSolid() && b.getRelative(0, 1, 0).isPassable()) {
+                        ground = b;
+                        break;
                     }
-
-                    // 균열 제단 블록인지 확인
-                    RiftManager riftManager = DF_Main.getInstance().getRiftManager();
-                    if (riftManager.isAltarBlock(block.getLocation())) {
-                        continue;
-                    }
-
-                    if (block.isLiquid() || blockType == Material.AIR || blockType == Material.BEDROCK || blockType == Material.BEACON || blockType == Material.DRAGON_EGG || blockType == Material.END_PORTAL_FRAME || blockType == Material.END_PORTAL || blockType == Material.NETHER_PORTAL) {
-                        continue;
-                    }
-                    FallingBlock fallingBlock = block.getWorld().spawnFallingBlock(block.getLocation().add(0.5, 0, 0.5), block.getBlockData());
-                    block.setType(Material.AIR);
-                    Vector direction = new Vector(x, Math.abs(y) + 1.0, z).normalize();
-                    fallingBlock.setVelocity(direction.multiply(velocityMultiplier * (0.8 + random.nextDouble() * 0.5)));
-                    fallingBlock.setDropItem(false);
                 }
+                if (ground == null) continue;
+                Material type = ground.getType();
+                if (type == Material.BEACON || type == Material.DRAGON_EGG || type == Material.BEDROCK
+                        || type == Material.END_PORTAL_FRAME || type == Material.BARRIER) continue;
+
+                org.bukkit.block.data.BlockData data = ground.getBlockData();
+                Location spawnLoc = ground.getLocation().add(0, 0.02, 0);
+                org.bukkit.entity.BlockDisplay display = world.spawn(spawnLoc, org.bukkit.entity.BlockDisplay.class, d -> {
+                    d.setBlock(data);
+                    d.setPersistent(false);
+                    d.setTeleportDuration(1);
+                    d.setInterpolationDuration(1);
+                });
+                double distance = Math.sqrt(x * x + z * z);
+                double up = (0.35 + random.nextDouble() * 0.3) * power * (1.2 - distance / (radius * 1.5));
+                Vector outward = distance > 0 ? new Vector(x, 0, z).normalize().multiply(0.05 + random.nextDouble() * 0.06) : new Vector();
+                displays.add(display);
+                velocities.add(outward.setY(Math.max(0.2, up)));
+                spins.add(new Vector(random.nextDouble() - 0.5, random.nextDouble() - 0.5, random.nextDouble() - 0.5).multiply(0.5));
             }
         }
+        if (displays.isEmpty()) return;
+
+        new org.bukkit.scheduler.BukkitRunnable() {
+            int ticks = 0;
+
+            @Override
+            public void run() {
+                ticks++;
+                boolean anyAlive = false;
+                for (int i = 0; i < displays.size(); i++) {
+                    org.bukkit.entity.BlockDisplay d = displays.get(i);
+                    if (!d.isValid()) continue;
+                    Vector v = velocities.get(i);
+                    Location next = d.getLocation().add(v);
+                    v.setY(v.getY() - 0.06); // 중력
+                    if (ticks > 30 || (v.getY() < 0 && next.getY() < impactLocation.getY() - 1.5)) {
+                        d.remove();
+                        continue;
+                    }
+                    anyAlive = true;
+                    d.teleport(next);
+                    // 블록 중심 기준으로 조금씩 회전
+                    Vector spin = spins.get(i);
+                    org.joml.Quaternionf rotation = new org.joml.Quaternionf()
+                            .rotateXYZ((float) (spin.getX() * ticks), (float) (spin.getY() * ticks), (float) (spin.getZ() * ticks));
+                    org.joml.Vector3f center = new org.joml.Vector3f(0.5f, 0.5f, 0.5f);
+                    org.joml.Vector3f translation = new org.joml.Vector3f(center).sub(rotation.transform(new org.joml.Vector3f(center)));
+                    d.setInterpolationDelay(0);
+                    d.setTransformation(new org.bukkit.util.Transformation(translation, rotation, new org.joml.Vector3f(1f, 1f, 1f), new org.joml.Quaternionf()));
+                }
+                if (!anyAlive) cancel();
+            }
+        }.runTaskTimer(DF_Main.getInstance(), 1L, 1L);
     }
 
     private double getBaseDamageModifier(Material material) {

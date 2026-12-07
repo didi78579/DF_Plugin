@@ -25,6 +25,11 @@ tasks {
         jvmArgs("-Xms2G", "-Xmx2G", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8")
     }
 
+    jar {
+        // 결과물 이름: DF_Plugin-4.5.jar
+        archiveFileName.set("DF_Plugin-${project.version}.jar")
+    }
+
     processResources {
         val props = mapOf("version" to version)
         filesMatching("paper-plugin.yml") {

@@ -30,6 +30,46 @@ public class BackflowAbility implements ISpecialAbility {
     private static final Set<Location> activeEffectCenters = ConcurrentHashMap.newKeySet();
     private record BlockBackup(BlockData blockData, ItemStack[] inventoryContents) {}
 
+    /*
+     * 역류가 겹쳐서 쓰이면, 나중 역류가 앞선 역류가 바꿔 놓은 물기둥을 "원래 블록"으로 백업해
+     * 끝난 뒤 물기둥이 남는 문제가 있었습니다.
+     * 그래서 모든 역류가 원래 상태를 한 곳에 공유하고, 몇 개의 역류가 그 위치를 쓰고 있는지 셉니다.
+     * 마지막 역류가 끝날 때만 진짜 원래 상태로 되돌립니다. (메인 스레드에서만 접근)
+     */
+    private static final Map<Location, BlockBackup> SHARED_BLOCK_ORIGINALS = new HashMap<>();
+    private static final Map<Location, Integer> SHARED_BLOCK_USERS = new HashMap<>();
+    private static final Map<Location, Biome> SHARED_BIOME_ORIGINALS = new HashMap<>();
+    private static final Map<Location, Integer> SHARED_BIOME_USERS = new HashMap<>();
+
+    /** 이 위치를 쓰는 역류를 하나 늘리고, 진짜 원래 상태를 돌려줍니다. */
+    private static BlockBackup acquireBlock(Location key, Block block) {
+        SHARED_BLOCK_USERS.merge(key, 1, Integer::sum);
+        return SHARED_BLOCK_ORIGINALS.computeIfAbsent(key, k -> {
+            ItemStack[] contents = null;
+            if (block.getState() instanceof InventoryHolder holder) {
+                contents = holder.getInventory().getContents().clone();
+            }
+            return new BlockBackup(block.getBlockData(), contents);
+        });
+    }
+
+    /** 이 위치를 쓰는 역류를 하나 줄이고, 아무도 안 쓰면 원래 상태로 되돌립니다. */
+    private static void releaseBlock(Location key) {
+        Integer users = SHARED_BLOCK_USERS.get(key);
+        if (users != null && users > 1) {
+            SHARED_BLOCK_USERS.put(key, users - 1);
+            return; // 다른 역류가 아직 이 위치를 쓰는 중 → 그 역류가 끝날 때 되돌립니다.
+        }
+        SHARED_BLOCK_USERS.remove(key);
+        BlockBackup backup = SHARED_BLOCK_ORIGINALS.remove(key);
+        if (backup == null) return;
+        Block block = key.getBlock();
+        block.setBlockData(backup.blockData(), false);
+        if (backup.inventoryContents() != null && block.getState() instanceof InventoryHolder holder) {
+            holder.getInventory().setContents(backup.inventoryContents());
+        }
+    }
+
     @Override
     public String getInternalName() {
         return "backflow";
@@ -208,13 +248,18 @@ public class BackflowAbility implements ISpecialAbility {
             for (int z = centerZ - radiusInt; z <= centerZ + radiusInt; z++) {
                 if (center.distanceSquared(new Location(world, x, center.getY(), z)) <= radius * radius) {
                     Location columnLoc = new Location(world, x, 0, z);
-                    originalBiomes.put(columnLoc, world.getBiome(x, 0, z));
+                    SHARED_BIOME_USERS.merge(columnLoc, 1, Integer::sum);
+                    Biome original = SHARED_BIOME_ORIGINALS.computeIfAbsent(columnLoc, k -> world.getBiome(x2(k), 0, z2(k)));
+                    originalBiomes.put(columnLoc, original);
                     world.setBiome(x, 0, z, Biome.OCEAN);
                 }
             }
         }
         return originalBiomes;
     }
+
+    private static int x2(Location l) { return l.getBlockX(); }
+    private static int z2(Location l) { return l.getBlockZ(); }
 
     /** 차원의 균열 제단·알 기둥 블록인지. 역류가 이 블록들을 바꾸거나 되돌리지 않도록 합니다. */
     private boolean isRiftBlock(Location loc) {
@@ -241,11 +286,9 @@ public class BackflowAbility implements ISpecialAbility {
                             Location loc = center.clone().add(x, currentYOffset, z);
                             if (isRiftBlock(loc)) continue; // 차원의 균열 제단은 건드리지 않습니다.
                             Block block = loc.getBlock();
-                            ItemStack[] contents = null;
-                            if (block.getState() instanceof InventoryHolder) {
-                                contents = ((InventoryHolder) block.getState()).getInventory().getContents().clone();
-                            }
-                            chunkMap.put(loc.clone(), new BlockBackup(block.getBlockData(), contents));
+                            Location key = block.getLocation();
+                            if (chunkMap.containsKey(key)) continue;
+                            chunkMap.put(key, acquireBlock(key, block));
                         }
                     }
                 }
@@ -461,20 +504,25 @@ public class BackflowAbility implements ISpecialAbility {
                         risingBars.forEach((bar, speed) -> { if (bar.isValid()) bar.remove(); });
                         risingBars.clear();
                     }
-                    for (Map.Entry<Location, Biome> entry : originalBiomes.entrySet()) {
-                        Location loc = entry.getKey();
-                        center.getWorld().setBiome(loc.getBlockX(), loc.getBlockY(), loc.getBlockZ(), entry.getValue());
+                    for (Location loc : originalBiomes.keySet()) {
+                        Integer users = SHARED_BIOME_USERS.get(loc);
+                        if (users != null && users > 1) {
+                            SHARED_BIOME_USERS.put(loc, users - 1);
+                            continue; // 다른 역류가 아직 사용 중
+                        }
+                        SHARED_BIOME_USERS.remove(loc);
+                        Biome original = SHARED_BIOME_ORIGINALS.remove(loc);
+                        if (original != null) {
+                            center.getWorld().setBiome(loc.getBlockX(), loc.getBlockY(), loc.getBlockZ(), original);
+                        }
                     }
+                    originalBiomes.clear();
                     if (originalBlockChunks != null) {
                         for (Map<Location, BlockBackup> chunk : originalBlockChunks) {
-                            for (Map.Entry<Location, BlockBackup> entry : chunk.entrySet()) {
-                                Block block = entry.getKey().getBlock();
-                                BlockBackup backup = entry.getValue();
-                                block.setBlockData(backup.blockData(), false);
-                                if (backup.inventoryContents() != null && block.getState() instanceof InventoryHolder) {
-                                    ((InventoryHolder) block.getState()).getInventory().setContents(backup.inventoryContents());
-                                }
+                            for (Location key : chunk.keySet()) {
+                                releaseBlock(key);
                             }
+                            chunk.clear(); // 두 번 되돌리지 않도록
                         }
                     }
                     activeEffectCenters.remove(center);
@@ -511,14 +559,10 @@ public class BackflowAbility implements ISpecialAbility {
                     }
                     if (chunkIndex < originalBlockChunks.size()) {
                         Map<Location, BlockBackup> chunkToRestore = originalBlockChunks.get(chunkIndex);
-                        for (Map.Entry<Location, BlockBackup> entry : chunkToRestore.entrySet()) {
-                            Block block = entry.getKey().getBlock();
-                            BlockBackup backup = entry.getValue();
-                            block.setBlockData(backup.blockData(), false);
-                            if (backup.inventoryContents() != null && block.getState() instanceof InventoryHolder) {
-                                ((InventoryHolder) block.getState()).getInventory().setContents(backup.inventoryContents());
-                            }
+                        for (Location key : chunkToRestore.keySet()) {
+                            releaseBlock(key);
                         }
+                        chunkToRestore.clear(); // 마지막 정리 단계에서 두 번 되돌리지 않도록
                         chunkIndex++;
                     }
                     if (chunkIndex >= originalBlockChunks.size()) {

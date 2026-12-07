@@ -260,6 +260,7 @@ public class ClanManager {
         removeAllPylonStructures(defender);
 
         Set<UUID> membersToAbsorb = new HashSet<>(defender.getMembers());
+        if (plugin.getDiscordManager() != null) plugin.getDiscordManager().onClanAbsorbed(defender, attacker, membersToAbsorb);
         for (UUID memberUUID : membersToAbsorb) {
             attacker.addMember(memberUUID);
             plugin.getPlayerConnectionManager().updatePlayerClan(memberUUID, attacker);

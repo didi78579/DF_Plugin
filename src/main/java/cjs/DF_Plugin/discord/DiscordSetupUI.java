@@ -107,7 +107,16 @@ public class DiscordSetupUI implements Listener {
                 player.sendMessage("§7[디스코드] 모든 가문의 채널과 권한을 맞추는 중...");
                 discord.syncAllClans(player::sendMessage);
             }
-            default -> openAdminPanel(player);
+            default -> {
+                if (args[0].length() >= 50 && args[0].chars().filter(c -> c == '.').count() == 2) {
+                    // 봇 토큰을 명령어로 입력한 경우: 명령어는 서버 로그에 남으므로 쓰지 않습니다.
+                    player.sendMessage("§c[디스코드] 봇 토큰을 명령어로 입력하면 서버 로그에 그대로 남습니다!");
+                    player.sendMessage("§c  보안을 위해 개발자 포털에서 토큰을 다시 발급(Reset Token)한 뒤,");
+                    player.sendMessage("§c  [봇 토큰 입력]을 누르고 '채팅창'에 붙여넣어 주세요.");
+                    return;
+                }
+                openAdminPanel(player);
+            }
         }
     }
 
@@ -396,7 +405,7 @@ public class DiscordSetupUI implements Listener {
         player.sendMessage("§7   연동된 플레이어: §f" + discord.getLinkedCount() + "명 §7(플레이어는 /df discord 로 연동)");
 
         player.sendMessage(Component.empty());
-        player.sendMessage(Component.text("§f전체 공지: ")
+        player.sendMessage(LEGACY.deserialize("§f전체 공지: ")
                 .append(toggle("게임 시작/종료", "discord.global-alerts.game")).append(Component.text(" "))
                 .append(toggle("차원의 균열", "discord.global-alerts.rift")).append(Component.text(" "))
                 .append(toggle("엔드 이벤트", "discord.global-alerts.end")));
@@ -404,7 +413,7 @@ public class DiscordSetupUI implements Listener {
                 .append(toggle("사망/탈락", "discord.global-alerts.death")).append(Component.text(" "))
                 .append(toggle("가문 소식", "discord.global-alerts.clan")).append(Component.text(" "))
                 .append(toggle("서버 열림/닫힘", "discord.global-alerts.server")));
-        player.sendMessage(Component.text("§f가문 채널: ")
+        player.sendMessage(LEGACY.deserialize("§f가문 채널: ")
                 .append(toggle("파일런 침입", "discord.team-alerts.pylon-intrusion")).append(Component.text(" "))
                 .append(toggle("파일런 파괴", "discord.team-alerts.pylon-destroyed")).append(Component.text(" "))
                 .append(toggle("팀원 사망", "discord.team-alerts.member-death")));

@@ -470,6 +470,69 @@ public class DiscordManager {
     }
 
     /**
+     * 가문이 흡수(합병)됐을 때 호출합니다. (흡수당한 가문 채널을 지우기 전에)
+     * - 흡수당한 가문의 예전 채팅방에 안내 메시지를 남깁니다.
+     * - 예전 가문 통화방에 들어가 있는 연동된 가문원을 흡수한 가문 통화방으로 옮깁니다.
+     * 흡수한 가문 채널 권한은 가문원 추가 시 자동 동기화로 이미 주어지므로, 그 뒤(3초 후)에 실행합니다.
+     */
+    public void onClanAbsorbed(Clan defender, Clan attacker, java.util.Collection<UUID> absorbedMembers) {
+        if (bot == null || getGuildId().isEmpty()) return;
+        String guildId = getGuildId();
+        String oldKey = clanKey(defender.getName());
+        String oldText = data.getString(oldKey + ".text", "");
+        String oldVoice = data.getString(oldKey + ".voice", "");
+        String attackerName = attacker.getName();
+        String defenderName = defender.getName();
+        Set<String> discordIds = new HashSet<>();
+        for (UUID member : absorbedMembers) {
+            String id = getLinkedDiscordId(member);
+            if (id != null) discordIds.add(id);
+        }
+
+        if (!oldText.isEmpty()) {
+            JsonObject notice = embed("⚔ 가문 흡수", defenderName + " 가문이 " + attackerName
+                    + " 가문에 흡수되었습니다.\n가문원들은 이제 " + attackerName + " 가문 채널을 사용합니다. 이 채널은 기록으로 남습니다.", COLOR_PYLON);
+            async(b -> { b.sendMessage(oldText, null, notice, false, null); return null; }, null, null);
+        }
+
+        // 흡수한 가문 채널 동기화(2초 뒤)가 끝난 다음에 통화방을 옮깁니다.
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            String newText = getClanTextChannel(attackerName);
+            String newVoice = data.getString(clanKey(attackerName) + ".voice", "");
+            if (newVoice.isEmpty() && newText.isEmpty()) return;
+            async(b -> {
+                int moved = 0;
+                for (String userId : discordIds) {
+                    if (newVoice.isEmpty() || oldVoice.isEmpty()) break;
+                    try {
+                        JsonElement state = b.get("/guilds/" + guildId + "/voice-states/" + userId);
+                        String current = state.isJsonObject() && state.getAsJsonObject().has("channel_id")
+                                && !state.getAsJsonObject().get("channel_id").isJsonNull()
+                                ? state.getAsJsonObject().get("channel_id").getAsString() : "";
+                        if (!current.equals(oldVoice)) continue;
+                        JsonObject body = new JsonObject();
+                        body.addProperty("channel_id", newVoice);
+                        b.patch("/guilds/" + guildId + "/members/" + userId, body);
+                        moved++;
+                    } catch (DiscordBot.DiscordException e) {
+                        // 통화방에 없으면 404 → 옮길 필요 없음
+                        if (e.status != 404) throw e;
+                    }
+                }
+                if (!newText.isEmpty() && !discordIds.isEmpty()) {
+                    StringBuilder mentions = new StringBuilder();
+                    for (String id : discordIds) mentions.append("<@").append(id).append("> ");
+                    JsonObject welcome = embed("🤝 새 가문원 합류", defenderName + " 가문의 가문원들이 " + attackerName + " 가문에 합류했습니다.", COLOR_CLAN);
+                    b.sendMessageMentioning(newText, mentions.toString().trim(), welcome, false, discordIds);
+                }
+                return moved;
+            }, moved -> {
+                if (moved > 0) plugin.getLogger().info("[디스코드] 흡수된 가문원 " + moved + "명을 " + attackerName + " 통화방으로 옮겼습니다.");
+            }, null);
+        }, 100L);
+    }
+
+    /**
      * 가문이 사라졌을 때 호출합니다.
      * @param deleteChannels true면 디스코드 채널도 지우고, false면 채널은 그대로 두고 관리만 멈춥니다. (흡수·합병)
      */
