@@ -1,7 +1,7 @@
 name: DF_Plugin-4.5
 version: '4.5'
 main: cjs.DF_Plugin.DF_Main
-api-version: '26.3'
+api-version: '@API_VERSION@'
 
 commands:
   df:
