@@ -119,7 +119,6 @@ public class DFAdminCommand implements CommandExecutor {
             case "utility" -> settingsEditor.openUtilitySettings(player);
             case "openchant" -> settingsEditor.openOpEnchantSettings(player);
             case "bossmobstrength" -> settingsEditor.openBossMobStrengthSettings(player);
-            case "rangedpatch" -> settingsEditor.openRangedPatchSettings(player);
             case "discord" -> plugin.getDiscordSetupUI().openAdminPanel(player);
             case "detailsettings" -> settingsEditor.openDetailSettingsInfo(player);
             case "resetsettings" -> settingsEditor.openInitialResetConfirmation(player);

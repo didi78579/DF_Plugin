@@ -25,6 +25,18 @@ public class BowPassiveListener implements Listener {
         this.plugin = plugin;
     }
 
+    /** 강화 단계별 일반 피해 보너스 비율 (예: 10강 → 2.0 = +200%) */
+    public static double getDamageBonus(int level) {
+        return DF_Main.getInstance().getGameConfigManager().getConfig()
+                .getDouble("upgrade.generic-bonuses.bow.damage-percent-per-level", 20.0) / 100.0 * level;
+    }
+
+    /** 강화 단계별 치명타 피해 보너스 비율 (예: 10강 → 2.0 = +200%) */
+    public static double getCriticalBonus(int level) {
+        return DF_Main.getInstance().getGameConfigManager().getConfig()
+                .getDouble("upgrade.generic-bonuses.bow.critical-damage-percent-per-level", 20.0) / 100.0 * level;
+    }
+
     @EventHandler
     public void onEntityShootBow(EntityShootBowEvent event) {
         if (!(event.getEntity() instanceof Player) || !(event.getProjectile() instanceof AbstractArrow arrow)) {
@@ -40,6 +52,12 @@ public class BowPassiveListener implements Listener {
         }
     }
 
+    /**
+     * 강화 활 피해 (강화 단계마다 둘 다 증가, 슈퍼차지는 SuperchargeAbility가 범위 피해로 따로 적용):
+     * - 일반 피해: 강화 1단계마다 +20% (config: damage-percent-per-level)
+     * - 치명타 피해: 머리에 맞히면 강화 1단계마다 +20% 추가 (config: critical-damage-percent-per-level)
+     *   → 10강: 몸통 +200%(×3), 머리 +400%(×5)
+     */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDamageByBowArrow(EntityDamageByEntityEvent event) {
         if (!(event.getDamager() instanceof AbstractArrow arrow)
@@ -49,15 +67,14 @@ public class BowPassiveListener implements Listener {
         }
 
         int level = arrow.getMetadata(BOW_CRITICAL_LEVEL_KEY).getFirst().asInt();
-        if (level <= 0 || !isHeadHit(arrow, target)) {
-            return;
-        }
+        if (level <= 0) return;
 
-        double percentPerLevel = plugin.getGameConfigManager().getConfig()
-                .getDouble("upgrade.generic-bonuses.bow.critical-damage-percent-per-level", 20.0) / 100.0;
-        double damageMultiplier = 1.0 + (percentPerLevel * level);
-        event.setDamage(event.getDamage() * damageMultiplier);
-        playCriticalHitFeedback(target);
+        double bonus = getDamageBonus(level);
+        if (isHeadHit(arrow, target)) {
+            bonus += getCriticalBonus(level);
+            playCriticalHitFeedback(target);
+        }
+        event.setDamage(event.getDamage() * (1.0 + bonus));
     }
 
     private boolean isHeadHit(AbstractArrow arrow, LivingEntity target) {

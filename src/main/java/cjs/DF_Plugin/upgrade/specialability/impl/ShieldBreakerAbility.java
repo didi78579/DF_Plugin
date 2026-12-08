@@ -64,17 +64,7 @@ public class ShieldBreakerAbility implements ISpecialAbility {
     }
 
     private void clearPassiveAbsorption(Player targetPlayer, SpecialAbilityManager manager) {
-        ISpecialAbility passiveAbsorption = manager.getRegisteredAbility("passive_absorption");
-        if (passiveAbsorption == null) {
-            return;
-        }
-
-        SpecialAbilityManager.ChargeInfo chargeInfo = manager.getChargeInfo(targetPlayer, passiveAbsorption);
-        if (chargeInfo == null && !manager.isAbilityActive(targetPlayer, passiveAbsorption.getInternalName())) {
-            return;
-        }
-
-        int maxCharges = chargeInfo != null ? chargeInfo.max() : passiveAbsorption.getMaxCharges();
-        manager.setChargeInfo(targetPlayer, passiveAbsorption, 0, maxCharges);
+        // 보호막(흡수 체력)을 깨뜨리고, 다시 차오르기까지 대기 시간을 처음부터 시작합니다.
+        PassiveAbsorptionAbility.breakShield(targetPlayer);
     }
 }

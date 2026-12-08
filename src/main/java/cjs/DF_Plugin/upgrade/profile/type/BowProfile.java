@@ -29,10 +29,13 @@ public class BowProfile implements IUpgradeableProfile {
 
         GameConfigManager configManager = DF_Main.getInstance().getGameConfigManager();
         double percentPerLevel = configManager.getConfig()
+                .getDouble("upgrade.generic-bonuses.bow.damage-percent-per-level", 20.0);
+        double critPercentPerLevel = configManager.getConfig()
                 .getDouble("upgrade.generic-bonuses.bow.critical-damage-percent-per-level", 20.0);
-        double criticalDamage = percentPerLevel * level;
-
-        return List.of("§b치명타 피해량: +" + String.format("%.0f", criticalDamage) + "%");
+        List<String> lore = new ArrayList<>();
+        lore.add("§b추가 피해: +" + String.format("%.0f", percentPerLevel * level) + "%");
+        lore.add("§b치명타 피해량: +" + String.format("%.0f", critPercentPerLevel * level) + "%");
+        return lore;
     }
 
     @Override

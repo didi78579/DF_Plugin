@@ -41,7 +41,7 @@ public class HarpoonAbility implements ISpecialAbility {
 
     @Override
     public String getDescription() {
-        return "§7공중에서 웅크려 기력 30%를 소모하고 급강하, 충격파를 일으킵니다.";
+        return "§7공중에서 웅크린 채 우클릭을 누르고 있으면 기력을 소모하며 급강하, 착지하며 충격파를 일으킵니다.";
     }
 
     @Override
@@ -49,11 +49,29 @@ public class HarpoonAbility implements ISpecialAbility {
         return 1.0;
     }
 
+    /*
+     * 발동: 공중에서 쉬프트(웅크리기)를 누른 채 우클릭을 누르고 있으면 급강하합니다.
+     * 유지: 쉬프트와 우클릭을 둘 다 계속 누르고 있어야 급강하가 이어집니다. 하나라도 떼면 급강하가 끊기고 충격파도 없습니다.
+     */
     @Override
     public void onPlayerToggleSneak(PlayerToggleSneakEvent event, Player player, ItemStack item) {
-        if (!event.isSneaking()) {
+        if (!event.isSneaking() || !player.isHandRaised()) {
             return;
         }
+        tryStartDive(player, item);
+    }
+
+    @Override
+    public void onPlayerInteract(org.bukkit.event.player.PlayerInteractEvent event, Player player, ItemStack item) {
+        if (!event.getAction().isRightClick() || !player.isSneaking()) return;
+        // 우클릭 직후에는 아직 손을 든 상태로 바뀌지 않았을 수 있어 한 틱 뒤에 확인합니다.
+        org.bukkit.Bukkit.getScheduler().runTask(DF_Main.getInstance(), () -> {
+            if (player.isOnline() && player.isSneaking() && player.isHandRaised()) tryStartDive(player, item);
+        });
+    }
+
+    private void tryStartDive(Player player, ItemStack item) {
+        if (divingPlayers.containsKey(player.getUniqueId())) return;
 
         UpgradeManager upgradeManager = DF_Main.getInstance().getUpgradeManager();
         if (!upgradeManager.isSpear(item) || upgradeManager.getUpgradeLevel(item) < UpgradeManager.MAX_UPGRADE_LEVEL) {
@@ -68,17 +86,47 @@ public class HarpoonAbility implements ISpecialAbility {
         int level = upgradeManager.getUpgradeLevel(item);
         double maxGauge = level * SpecialAbilityManager.GAUGE_PER_LEVEL;
         double currentGauge = manager.getAbilityGauge(player, "lunge");
-        double requiredGauge = maxGauge * 0.3;
 
-        if (currentGauge < requiredGauge) {
+        // 시전할 때는 기력을 쓰지 않고, 기력이 조금이라도 있어야 시작할 수 있습니다.
+        if (currentGauge <= 0) {
             player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 0.8f);
             return;
         }
 
         if (!manager.tryUseAbility(player, this, item)) return;
 
-        manager.setAbilityGauge(player, "lunge", currentGauge - requiredGauge);
         executeAerialDive(player);
+        startGaugeDrain(player, maxGauge);
+    }
+
+    /**
+     * 급강하 중에는 기력이 일반 우클릭(돌진)의 3배 속도로 줄어듭니다. (config: dive-gauge-multiplier)
+     * 일반 우클릭 소모(초당 125)는 SpecialAbilityManager의 돌진 처리가 이미 빼므로, 여기서는 나머지(2배분)만 더 뺍니다.
+     * 기력이 다 떨어지면 우클릭 가속이 끊기며 작살이 풀립니다. (충격파 없음)
+     */
+    private void startGaugeDrain(Player player, double maxGauge) {
+        SpecialAbilityManager manager = DF_Main.getInstance().getSpecialAbilityManager();
+        UUID uuid = player.getUniqueId();
+        double multiplier = DF_Main.getInstance().getGameConfigManager().getConfig()
+                .getDouble("upgrade.special-abilities.harpoon.details.dive-gauge-multiplier", 3.0);
+        double extraPerTick = Math.max(0, multiplier - 1.0) * SpecialAbilityManager.GAUGE_CONSUMPTION_PER_SECOND / 20.0;
+
+        new org.bukkit.scheduler.BukkitRunnable() {
+            @Override
+            public void run() {
+                if (!divingPlayers.containsKey(uuid) || !player.isOnline()) {
+                    cancel();
+                    return;
+                }
+                double gauge = Math.max(0, manager.getAbilityGauge(player, "lunge") - extraPerTick);
+                manager.setAbilityGauge(player, "lunge", gauge);
+                if (gauge <= 0) {
+                    divingPlayers.remove(uuid);
+                    player.playSound(player.getLocation(), Sound.ENTITY_PHANTOM_FLAP, 0.8f, 1.4f);
+                    cancel();
+                }
+            }
+        }.runTaskTimer(DF_Main.getInstance(), 1L, 1L);
     }
 
     private boolean isHighEnough(Player player) {
@@ -93,7 +141,16 @@ public class HarpoonAbility implements ISpecialAbility {
 
     @Override
     public void onPlayerMove(PlayerMoveEvent event, Player player, ItemStack item) {
-        if (!divingPlayers.containsKey(player.getUniqueId())) return;
+        Long diveStart = divingPlayers.get(player.getUniqueId());
+        if (diveStart == null) return;
+
+        // 쉬프트나 우클릭을 떼면 급강하를 끊습니다. (발동 직후 0.2초는 손 상태가 바뀌는 중일 수 있어 기다림)
+        boolean holding = player.isSneaking() && player.isHandRaised();
+        if (!holding && !player.isOnGround() && System.currentTimeMillis() - diveStart > 200) {
+            divingPlayers.remove(player.getUniqueId());
+            player.playSound(player.getLocation(), Sound.ENTITY_PHANTOM_FLAP, 0.8f, 1.4f);
+            return;
+        }
 
         if (player.isOnGround()) {
             float fallDistance = player.getFallDistance();
@@ -104,6 +161,11 @@ public class HarpoonAbility implements ISpecialAbility {
                 handleImpact(player, fallDistance);
             }
         } else {
+            // 누르고 있는 동안 아래로 계속 내리꽂습니다.
+            Vector velocity = player.getVelocity();
+            if (velocity.getY() > -2.5) {
+                player.setVelocity(velocity.setY(-2.5));
+            }
             renderDiveEffect(player);
         }
     }
@@ -160,14 +222,26 @@ public class HarpoonAbility implements ISpecialAbility {
             baseSpearDamage = getBaseDamageModifier(weapon.getType());
         }
 
-        // 창의 총 공격력 = 기본 공격력 + 용의 심장 추가 공격력 + 기본 스탯 1
-        double totalSpearDamage = baseSpearDamage + bonusDamage + 1.0;
+        // ── 데미지 계산 ──────────────────────────────────────────────
+        // 원본 피해 = 기준 피해 × (낙하 높이 / 기준 높이) × (창 공격력 / 기준 공격력)
+        //  · 높이에 정비례 (최대 높이까지만 반영)
+        //  · 창 공격력 = 기본 1 + 재질 공격력 + 추가 공격력 + 날카로움 보너스(0.5×레벨+0.5)
+        // 기준값(config 기본): 30칸, 네더라이트 창 + 날카로움 5(공격력 8) → 원본 88.5
+        //  → 보호 IV 4부위(보호 16) 10강 네더라이트 풀셋 상대로 최종 약 24 피해
+        //    (각반 10강 스킬 피해 감소 10% → 방어력 20/방어 강도 12 → 보호 64% 감소 순으로 적용)
+        var config = DF_Main.getInstance().getGameConfigManager().getConfig();
+        String path = "upgrade.special-abilities.harpoon.details.";
+        double referenceDamage = config.getDouble(path + "reference-damage", 88.5);
+        double referenceHeight = config.getDouble(path + "reference-height", 30.0);
+        double referenceAttack = config.getDouble(path + "reference-attack", 8.0);
+        double maxHeight = config.getDouble(path + "max-height", 100.0);
 
-        // 낙하 거리 기반 대미지 (최대 70으로 상향)
-        double fallBasedDamage = Math.min(70, Math.pow(fallDistance, 2) / 5.0);
+        int sharpness = weapon != null ? weapon.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.SHARPNESS) : 0;
+        double sharpnessBonus = sharpness > 0 ? 0.5 * sharpness + 0.5 : 0.0;
+        double spearAttack = 1.0 + baseSpearDamage + bonusDamage + sharpnessBonus;
 
-        // 최종 대미지 계산 (공격력 계수 상향)
-        double damage = fallBasedDamage * (1 + totalSpearDamage / 8.0);
+        double height = Math.min(fallDistance, maxHeight);
+        double damage = referenceDamage * (height / referenceHeight) * (spearAttack / referenceAttack);
         double knockback = fallDistance;
 
         impactLocation.getWorld().playSound(impactLocation, Sound.ENTITY_GENERIC_EXPLODE, 2.0f, 0.5f);

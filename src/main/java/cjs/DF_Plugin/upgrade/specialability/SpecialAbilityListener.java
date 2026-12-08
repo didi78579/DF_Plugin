@@ -429,10 +429,11 @@ public class SpecialAbilityListener implements Listener {
      * Handles the Totem of Undying cooldown when a player resurrects.
      * @param event The entity resurrect event.
      */
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPlayerResurrect(EntityResurrectEvent event) {
-        if (event.isCancelled()) return;
+        // 실제로 토템이 터져 부활했을 때만 쿨타임을 겁니다. (토템 없이 사망 = 취소된 이벤트, 쿨타임 중 = 취소됨)
         if (!(event.getEntity() instanceof Player player)) return;
+        if (event.getHand() == null) return;
 
         ISpecialAbility totemAbility = specialAbilityManager.getRegisteredAbility("totem_of_undying");
         if (totemAbility != null) {

@@ -38,19 +38,12 @@ public class SwordProfile implements IUpgradeableProfile {
         AttributeModifier damageModifier = new AttributeModifier(ATTACK_DAMAGE_MODIFIER_KEY, totalDamage, AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.HAND);
         meta.addAttributeModifier(Attribute.ATTACK_DAMAGE, damageModifier);
 
-        AttributeModifier speedModifier;
-        if (level >= 10) {
-            // 10강일 때 '무한' 공격 속도 적용
-            speedModifier = new AttributeModifier(BASE_ATTACK_SPEED_MODIFIER_KEY, 1024, AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.HAND);
-        } else {
-            // 1~9강일 때는 레벨 비례 보너스 적용
-            final double baseAttackSpeedAttribute = -2.4;
-            double speedBonusPerLevel = DF_Main.getInstance().getGameConfigManager().getConfig()
-                    .getDouble("upgrade.generic-bonuses.sword.attack-speed-per-level", 0.3);
-            double totalBonus = speedBonusPerLevel * level;
-            double finalAttackSpeedModifierValue = baseAttackSpeedAttribute + totalBonus;
-            speedModifier = new AttributeModifier(BASE_ATTACK_SPEED_MODIFIER_KEY, finalAttackSpeedModifierValue, AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.HAND);
-        }
+        // 강화 단계에 비례한 공격 속도 (10강도 공격 쿨타임이 그대로 있습니다)
+        final double baseAttackSpeedAttribute = -2.4;
+        double speedBonusPerLevel = DF_Main.getInstance().getGameConfigManager().getConfig()
+                .getDouble("upgrade.generic-bonuses.sword.attack-speed-per-level", 0.3);
+        double finalAttackSpeedModifierValue = baseAttackSpeedAttribute + speedBonusPerLevel * level;
+        AttributeModifier speedModifier = new AttributeModifier(BASE_ATTACK_SPEED_MODIFIER_KEY, finalAttackSpeedModifierValue, AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.HAND);
         meta.addAttributeModifier(Attribute.ATTACK_SPEED, speedModifier);
 
         meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
@@ -67,14 +60,11 @@ public class SwordProfile implements IUpgradeableProfile {
         lore.add("§7주 손에 있을 때:");
         lore.add(String.format(" §2%.1f 공격력", getBaseDamageModifier(item.getType()) + 1.0 + bonusDamage)); // 아이템 기본 공격력 1을 더함
 
-        // 10강 미만일 때만 공격 속도 로어를 표시
-        if (level < 10) {
-            double baseAttackSpeed = 1.6; // 기본 공격 속도
-            double speedBonusPerLevel = DF_Main.getInstance().getGameConfigManager().getConfig()
-                    .getDouble("upgrade.generic-bonuses.sword.attack-speed-per-level", 0.3);
-            double finalAttackSpeed = baseAttackSpeed + (speedBonusPerLevel * level);
-            lore.add(String.format(" §2%.2f 공격 속도", finalAttackSpeed));
-        }
+        double baseAttackSpeed = 1.6; // 기본 공격 속도
+        double speedBonusPerLevel = DF_Main.getInstance().getGameConfigManager().getConfig()
+                .getDouble("upgrade.generic-bonuses.sword.attack-speed-per-level", 0.3);
+        double finalAttackSpeed = baseAttackSpeed + (speedBonusPerLevel * level);
+        lore.add(String.format(" §2%.2f 공격 속도", finalAttackSpeed));
 
         return lore;
     }

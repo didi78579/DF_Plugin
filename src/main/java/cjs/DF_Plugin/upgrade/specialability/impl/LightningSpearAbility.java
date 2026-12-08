@@ -135,8 +135,34 @@ public class LightningSpearAbility implements ISpecialAbility {
         }
     }
 
+    /**
+     * 공격력 계수 = 삼지창 공격력 ÷ 기준 공격력(config: reference-attack, 기본 11.5)
+     * 삼지창 공격력 = 기본 1 + 삼지창 8 + 추가 공격력 + 날카로움 보너스(0.5×레벨+0.5)
+     * → 날카로움 5(공격력 12)는 ×1.04로 예전보다 살짝 강하고, 날카로움 없음(9)은 ×0.78입니다.
+     */
+    public static double getAttackMultiplier(ItemStack weapon, double bonusDamage) {
+        int sharpness = weapon != null ? weapon.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.SHARPNESS) : 0;
+        double sharpnessBonus = sharpness > 0 ? 0.5 * sharpness + 0.5 : 0.0;
+        double attack = 1.0 + 8.0 + bonusDamage + sharpnessBonus;
+        double reference = DF_Main.getInstance().getGameConfigManager().getConfig()
+                .getDouble("upgrade.special-abilities.lightning_spear.details.reference-attack", 11.5);
+        return reference > 0 ? attack / reference : 1.0;
+    }
+
     @Override
     public void onDamageByEntity(EntityDamageByEntityEvent event, Player player, ItemStack item) {
+        // 적을 바로 앞에 두고 좌클릭하면 바닐라는 근접 공격으로 처리해 삼지창이 발사되지 않습니다.
+        // 뇌창 모드에서는 근접 공격 대신 삼지창을 발사합니다.
+        if (event.getDamager().equals(player)
+                && (event.getCause() == org.bukkit.event.entity.EntityDamageEvent.DamageCause.ENTITY_ATTACK
+                || event.getCause() == org.bukkit.event.entity.EntityDamageEvent.DamageCause.ENTITY_SWEEP_ATTACK)) {
+            event.setCancelled(true);
+            if (event.getCause() == org.bukkit.event.entity.EntityDamageEvent.DamageCause.ENTITY_ATTACK) {
+                fireTrident(player);
+            }
+            return;
+        }
+
         if (!(event.getDamager() instanceof Trident trident) || !(event.getEntity() instanceof LivingEntity target)) {
             return;
         }
@@ -184,8 +210,9 @@ public class LightningSpearAbility implements ISpecialAbility {
             }
 
             double extraDamage = DF_Main.getInstance().getGameConfigManager().getConfig().getDouble("upgrade.special-abilities.lightning_spear.details.extra-physical-damage", 10.0);
-            // 기본 삼지창 피해 + 추가 물리 피해 + 플레이어의 추가 공격력
-            event.setDamage(event.getDamage() + extraDamage + bonusDamageFromStats);
+            // (기본 삼지창 피해 + 추가 물리 피해 + 추가 공격력) × 공격력 계수 (날카로움이 높을수록 강해짐)
+            double attackMultiplier = getAttackMultiplier(weapon, bonusDamageFromStats);
+            event.setDamage((event.getDamage() + extraDamage + bonusDamageFromStats) * attackMultiplier);
 
             StackKey stackKey = new StackKey(target.getUniqueId(), player.getUniqueId());
             StackInfo oldInfo = embeddedStacks.get(stackKey);
@@ -204,8 +231,8 @@ public class LightningSpearAbility implements ISpecialAbility {
                 embeddedStacks.remove(stackKey);
 
                 double finalDamage = DF_Main.getInstance().getGameConfigManager().getConfig().getDouble("upgrade.special-abilities.lightning_spear.details.lightning-damage", 40.0);
-                // 5스택 번개 피해에도 플레이어의 추가 공격력을 더합니다.
-                finalDamage += bonusDamageFromStats;
+                // 5스택 번개 피해에도 추가 공격력을 더하고, 공격력 계수를 곱합니다.
+                finalDamage = (finalDamage + bonusDamageFromStats) * attackMultiplier;
                 target.getWorld().strikeLightningEffect(target.getLocation()); // 시각 효과만 있는 번개
                 target.damage(finalDamage, player);
 

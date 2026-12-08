@@ -2,18 +2,21 @@ package cjs.DF_Plugin.upgrade.specialability.impl;
 
 import cjs.DF_Plugin.DF_Main;
 import cjs.DF_Plugin.upgrade.specialability.ISpecialAbility;
-import cjs.DF_Plugin.upgrade.specialability.SpecialAbilityManager;
 import org.bukkit.Bukkit;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.attribute.AttributeModifier;
+import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.inventory.EquipmentSlotGroup;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.potion.PotionEffect;
-import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -21,9 +24,25 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+/**
+ * 10강 흉갑 능력 "보호막".
+ *
+ * 피해를 받지 않고 있으면 흡수 체력(노란 하트)이 2초마다 반 칸씩 차올라 최대 1줄(20, 하트 10칸)까지 늘어납니다.
+ * 흡수 체력은 바닐라처럼 일반 체력보다 먼저 피해를 받아 줄어듭니다.
+ * 피해를 받으면(흡수 체력이 막아낸 피해 포함) 30초 동안은 다시 차오르지 않습니다.
+ *
+ * (예전: 피해를 통째로 무효화하는 보호막 스택 4개)
+ */
 public class PassiveAbsorptionAbility implements ISpecialAbility, Listener {
 
-    private final Map<UUID, BukkitTask> activeTasks = new ConcurrentHashMap<>();
+    private static final String PATH = "upgrade.special-abilities.passive_absorption.details.";
+    private static final NamespacedKey MAX_ABSORPTION_KEY = new NamespacedKey(DF_Main.getInstance(), "shield_max_absorption");
+
+    // 프로필용·등록용 인스턴스가 따로 만들어지므로 상태는 공유합니다.
+    private static final Map<UUID, BukkitTask> ACTIVE_TASKS = new ConcurrentHashMap<>();
+    private static final Map<UUID, Long> LAST_DAMAGED = new ConcurrentHashMap<>();
+    private static final Map<UUID, Long> LAST_GAIN = new ConcurrentHashMap<>();
+
     private final DF_Main plugin = DF_Main.getInstance();
 
     @Override
@@ -38,111 +57,116 @@ public class PassiveAbsorptionAbility implements ISpecialAbility, Listener {
 
     @Override
     public String getDescription() {
-        return "§7피해를 흡수하는 보호막을 최대 4개까지 얻습니다.";
+        return "§7피해를 받지 않으면 흡수 체력이 서서히 차올라 최대 1줄까지 늘어납니다.";
     }
 
     @Override
     public double getCooldown() {
-        // 이 능력은 패시브이므로, 전통적인 의미의 쿨다운은 없습니다.
         return 0.0;
     }
 
     @Override
     public int getMaxCharges() {
-        // 보호막의 최대 스택 수를 설정에서 가져옵니다.
-        return plugin.getGameConfigManager().getConfig().getInt("upgrade.special-abilities.passive_absorption.details.max-shields", 4);
+        return 0;
     }
 
     @Override
     public boolean showInActionBar() {
-        return false; // 액션바에 쿨다운은 표시하지 않고, 충전량(보호막 스택)만 표시합니다.
-    }
-
-    @Override
-    public ChargeDisplayType getChargeDisplayType() {
-        return ChargeDisplayType.DOTS;
+        return false; // 흡수 체력(노란 하트)으로 바로 보이므로 액션바에는 표시하지 않습니다.
     }
 
     @Override
     public void onEquip(Player player, ItemStack item) {
         UUID playerUUID = player.getUniqueId();
-        if (activeTasks.containsKey(playerUUID)) return;
+        if (ACTIVE_TASKS.containsKey(playerUUID)) return;
 
-        SpecialAbilityManager manager = plugin.getSpecialAbilityManager();
-        final int maxShields = getMaxCharges();
-
-        // 장착 시 충전량 정보를 0으로 초기화하고, 액션바에 표시되도록 설정합니다.
-        if (manager.getChargeInfo(player, this) == null) {
-            manager.setChargeInfo(player, this, 0, maxShields);
-        }
-        manager.setChargeVisibility(player, this, true);
-
-        long intervalTicks = plugin.getGameConfigManager().getConfig().getLong("upgrade.special-abilities.passive_absorption.details.regen-interval-seconds", 4) * 20L;
+        plugin.getSpecialAbilityManager().setChargeVisibility(player, this, false);
+        applyMaxAbsorption(player);
 
         BukkitTask task = new BukkitRunnable() {
             @Override
             public void run() {
-                Player currentPlayer = Bukkit.getPlayer(playerUUID);
-                if (currentPlayer == null || !currentPlayer.isOnline()) {
+                Player current = Bukkit.getPlayer(playerUUID);
+                if (current == null || !current.isOnline()) {
                     cancel();
-                    activeTasks.remove(playerUUID);
+                    ACTIVE_TASKS.remove(playerUUID);
                     return;
                 }
+                if (current.isDead()) return;
 
-                // 능력이 쿨다운 상태(최근에 피해를 받음)인지 확인합니다.
-                if (manager.isOnCooldown(currentPlayer, PassiveAbsorptionAbility.this)) {
-                    return; // 아직 쿨다운이므로 재생성하지 않습니다.
-                }
+                FileConfiguration config = plugin.getGameConfigManager().getConfig();
+                double cap = config.getDouble(PATH + "max-absorption", 20.0);
+                double regenAmount = config.getDouble(PATH + "regen-amount", 1.0); // 1.0 = 하트 반 칸
+                long regenIntervalMillis = (long) (config.getDouble(PATH + "regen-interval-seconds", 2.0) * 1000);
+                long delayMillis = (long) (config.getDouble(PATH + "regen-delay-seconds", 30.0) * 1000);
 
-                SpecialAbilityManager.ChargeInfo currentInfo = manager.getChargeInfo(currentPlayer, PassiveAbsorptionAbility.this);
-                int currentShields = (currentInfo != null) ? currentInfo.current() : 0;
+                Long lastDamaged = LAST_DAMAGED.get(playerUUID);
+                if (lastDamaged != null && System.currentTimeMillis() - lastDamaged < delayMillis) return;
 
-                if (currentShields < maxShields) {
-                    manager.setChargeInfo(currentPlayer, PassiveAbsorptionAbility.this, currentShields + 1, maxShields);
-                    currentPlayer.getWorld().playSound(currentPlayer.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.5f, 1.5f);
+                applyMaxAbsorption(current); // 설정 변경 반영
+                double absorption = current.getAbsorptionAmount();
+                if (absorption >= cap) return; // 이미 가득 (황금사과 등으로 더 높으면 건드리지 않음)
+
+                long now = System.currentTimeMillis();
+                Long lastGain = LAST_GAIN.get(playerUUID);
+                if (lastGain != null && now - lastGain < regenIntervalMillis) return;
+                LAST_GAIN.put(playerUUID, now);
+
+                double next = Math.min(cap, absorption + regenAmount); // 2초마다 하트 반 칸
+                current.setAbsorptionAmount(next);
+                if (next >= cap) {
+                    current.getWorld().playSound(current.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.6f, 1.6f);
+                    current.getWorld().spawnParticle(Particle.WAX_ON, current.getLocation().add(0, 1, 0), 12, 0.4, 0.6, 0.4, 0.05);
                 }
             }
-        }.runTaskTimer(DF_Main.getInstance(), 0L, intervalTicks);
-        activeTasks.put(playerUUID, task);
+        }.runTaskTimer(plugin, 5L, 5L);
+        ACTIVE_TASKS.put(playerUUID, task);
     }
 
     @Override
     public void onCleanup(Player player) {
-        BukkitTask task = activeTasks.remove(player.getUniqueId());
-        if (task != null) {
-            task.cancel();
-        }
-        // 액션바에서 충전량 표시를 숨깁니다.
+        BukkitTask task = ACTIVE_TASKS.remove(player.getUniqueId());
+        if (task != null) task.cancel();
+        LAST_DAMAGED.remove(player.getUniqueId());
+        LAST_GAIN.remove(player.getUniqueId());
         plugin.getSpecialAbilityManager().setChargeVisibility(player, this, false);
+
+        // 보호막으로 늘려 둔 최대 흡수량을 되돌리고, 넘치는 흡수 체력은 잘라냅니다.
+        AttributeInstance maxAbsorption = player.getAttribute(Attribute.MAX_ABSORPTION);
+        if (maxAbsorption != null) {
+            maxAbsorption.removeModifier(MAX_ABSORPTION_KEY);
+            if (player.getAbsorptionAmount() > maxAbsorption.getValue()) {
+                player.setAbsorptionAmount(maxAbsorption.getValue());
+            }
+        }
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    /** 흡수 체력이 cap까지 찰 수 있도록 최대 흡수량 속성을 늘립니다. */
+    private void applyMaxAbsorption(Player player) {
+        AttributeInstance maxAbsorption = player.getAttribute(Attribute.MAX_ABSORPTION);
+        if (maxAbsorption == null) return;
+        double cap = plugin.getGameConfigManager().getConfig().getDouble(PATH + "max-absorption", 20.0);
+        AttributeModifier existing = maxAbsorption.getModifier(MAX_ABSORPTION_KEY);
+        if (existing != null && existing.getAmount() == cap) return;
+        if (existing != null) maxAbsorption.removeModifier(MAX_ABSORPTION_KEY);
+        maxAbsorption.addTransientModifier(new AttributeModifier(MAX_ABSORPTION_KEY, cap, AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.ANY));
+    }
+
+    /** 쉴드 브레이커 등으로 보호막을 깨뜨립니다: 흡수 체력을 없애고 재생 대기를 다시 시작합니다. */
+    public static void breakShield(Player player) {
+        player.setAbsorptionAmount(0);
+        if (ACTIVE_TASKS.containsKey(player.getUniqueId())) {
+            LAST_DAMAGED.put(player.getUniqueId(), System.currentTimeMillis());
+        }
+    }
+
+    /** 피해를 받으면 재생을 잠시 멈춥니다. 피해 흡수 자체는 바닐라 흡수 체력이 처리합니다. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPlayerDamage(EntityDamageEvent event) {
-        // ignoreCancelled = true 옵션으로 인해, 이 이벤트는 다른 능력에 의해 피해가
-        // 이미 취소된 경우에는 호출되지 않습니다.
-        // HIGHEST 우선순위는 다른 대부분의 피해 처리 로직이 실행된 후에 이 코드가 실행되도록 보장합니다.
-
-        if (!(event.getEntity() instanceof Player player)) {
-            return;
-        }
-
-        SpecialAbilityManager manager = plugin.getSpecialAbilityManager();
-        if (!manager.isAbilityActive(player, this.getInternalName())) {
-            return;
-        }
-
-        SpecialAbilityManager.ChargeInfo chargeInfo = manager.getChargeInfo(player, this);
-        if (chargeInfo != null && chargeInfo.current() > 0) {
-            event.setCancelled(true);
-            manager.setChargeInfo(player, this, chargeInfo.current() - 1, getMaxCharges());
-
-            // 보호막이 피해를 흡수하면, 재생성 대기 시간(쿨다운)을 설정합니다.
-            double noDamageDelaySeconds = plugin.getGameConfigManager().getConfig().getDouble("upgrade.special-abilities.passive_absorption.details.no-damage-delay-seconds", 20.0);
-            manager.setCooldown(player, this, noDamageDelaySeconds);
-
-            player.getWorld().playSound(player.getLocation(), Sound.ITEM_TRIDENT_RETURN, 1.0f, 0.8f);
-            player.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, 20, 0, false, false));
-            player.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, player.getLocation().add(0, 1, 0), 30, 0.5, 0.5, 0.5, 0.1);
-        }
+        if (!(event.getEntity() instanceof Player player)) return;
+        if (!ACTIVE_TASKS.containsKey(player.getUniqueId())) return;
+        // 흡수 체력이 피해를 전부 막아 실제 체력이 안 깎여도(최종 피해 0) 피해를 받은 것으로 봅니다.
+        if (event.getDamage() <= 0) return;
+        LAST_DAMAGED.put(player.getUniqueId(), System.currentTimeMillis());
     }
 }

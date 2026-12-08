@@ -136,7 +136,7 @@ public class DFTabCompleter implements TabCompleter {
 
     private void handleSettingsTabComplete(String[] subArgs, List<String> suggestions) {
         if (subArgs.length == 1) {
-            suggestions.addAll(Arrays.asList("death", "pylon", "worldborder", "utility", "openchant", "bossmobstrength", "rangedpatch", "discord", "detailsettings", "resetsettings"));
+            suggestions.addAll(Arrays.asList("death", "pylon", "worldborder", "utility", "openchant", "bossmobstrength", "discord", "detailsettings", "resetsettings"));
         } else if (subArgs.length == 2) {
             String category = subArgs[0].toLowerCase();
             switch (category) {

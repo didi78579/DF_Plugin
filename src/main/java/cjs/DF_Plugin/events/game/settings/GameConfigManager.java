@@ -24,6 +24,8 @@ public class GameConfigManager {
         config.set("pylon.installation.require-below-sea-level", null);
         // 구버전 균열 보상 목록(reward-weapons)은 reward-items로 대체되었습니다.
         config.set("events.rift.reward-weapons", null);
+        // 원거리 무기 패치는 삭제되었습니다 (쇠뇌 속도는 레이저 샷이 담당).
+        config.set("ranged-patch", null);
         config.addDefault("pylon.installation.max-height", 96);
         plugin.saveConfig();
     }

@@ -169,6 +169,14 @@ public class TridentPassiveListener implements Listener {
 
         if (!(event.getEntity() instanceof LivingEntity victim)) return;
 
+        // 추가 투사체 피해 = 뇌창 투사체와 같은 계산:
+        // (기본 삼지창 피해 + 추가 물리 피해 + 추가 공격력) × 공격력 계수(날카로움이 높을수록 강해짐)
+        if (trident.hasMetadata(EXTRA_TRIDENT_DAMAGE_KEY)) {
+            double[] info = (double[]) trident.getMetadata(EXTRA_TRIDENT_DAMAGE_KEY).getFirst().value();
+            double extraDamage = configManagerDouble("upgrade.special-abilities.lightning_spear.details.extra-physical-damage", 8.0);
+            event.setDamage((event.getDamage() + extraDamage + info[0]) * info[1]);
+        }
+
         int level = trident.getMetadata(TRIDENT_PASSIVE_LEVEL_KEY).getFirst().asInt();
         if (level <= 0) return;
 
@@ -178,8 +186,23 @@ public class TridentPassiveListener implements Listener {
         victim.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, duration, amplifier));
     }
 
+    private double configManagerDouble(String path, double def) {
+        return plugin.getGameConfigManager().getConfig().getDouble(path, def);
+    }
+
+    /** 추가 투사체에 [추가 공격력, 공격력 계수]를 기록하는 메타데이터 키 */
+    private static final String EXTRA_TRIDENT_DAMAGE_KEY = "df_extra_trident_damage";
+
     private void launchAdditionalTridents(Player player, int level, Vector direction) {
         final Random random = new Random();
+
+        // 던진 삼지창의 추가 공격력·날카로움으로 공격력 계수를 미리 계산해 둡니다.
+        ItemStack weapon = player.getInventory().getItemInMainHand().getType() == org.bukkit.Material.TRIDENT
+                ? player.getInventory().getItemInMainHand() : player.getInventory().getItemInOffHand();
+        double bonusDamage = weapon.hasItemMeta()
+                ? weapon.getItemMeta().getPersistentDataContainer().getOrDefault(cjs.DF_Plugin.item.CustomItemFactory.BONUS_DAMAGE_KEY, org.bukkit.persistence.PersistentDataType.DOUBLE, 0.0)
+                : 0.0;
+        double attackMultiplier = cjs.DF_Plugin.upgrade.specialability.impl.LightningSpearAbility.getAttackMultiplier(weapon, bonusDamage);
 
         GameConfigManager configManager = plugin.getGameConfigManager();
         // config.yml에 명시된 키를 사용하여 퍼지는 정도를 설정합니다.
@@ -202,6 +225,7 @@ public class TridentPassiveListener implements Listener {
 
                 // 추가된 삼지창에도 패시브 효과를 적용할 수 있도록 레벨 정보를 저장합니다.
                 additionalTrident.setMetadata(TRIDENT_PASSIVE_LEVEL_KEY, new FixedMetadataValue(plugin, level));
+                additionalTrident.setMetadata(EXTRA_TRIDENT_DAMAGE_KEY, new FixedMetadataValue(plugin, new double[]{bonusDamage, attackMultiplier}));
                 additionalTrident.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
                 scheduleTridentDespawn(additionalTrident);
             }

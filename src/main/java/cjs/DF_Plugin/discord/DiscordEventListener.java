@@ -28,9 +28,7 @@ public class DiscordEventListener implements Listener {
 
         boolean deathBan = plugin.getGameConfigManager().getConfig().getBoolean("death-timer.enabled", true);
         int minutes = plugin.getGameConfigManager().getConfig().getInt("death-timer.time", 60);
-        String banText = deathBan ? "\n" + formatMinutes(minutes) + " 동안 탈락합니다." : "";
 
-        DiscordManager.sendGlobal(DiscordManager.GlobalAlert.DEATH, "💀 플레이어 사망", text + banText, DiscordManager.COLOR_DEATH);
 
         Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
         String reviveText = deathBan ? "\n부활까지 " + formatMinutes(minutes) + " 남았습니다." : "";

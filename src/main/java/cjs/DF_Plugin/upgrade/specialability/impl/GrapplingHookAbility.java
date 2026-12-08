@@ -107,12 +107,30 @@ public class GrapplingHookAbility implements ISpecialAbility {
 
         SpecialAbilityManager manager = DF_Main.getInstance().getSpecialAbilityManager();
 
-        // 능력 사용을 시도합니다. tryUseAbility가 쿨다운, 충전량, 액션바 메시지를 모두 처리합니다.
-        if (manager.tryUseAbility(player, this, item)) {
+        // 충전을 하나 씁니다. 다 쓰지 않아도 쓴 충전은 하나씩 따로 회복됩니다.
+        if (manager.tryUseCharge(player, this)) {
+            startRecharge(player);
             Location targetLocation = latchedHooks.remove(player.getUniqueId());
             if (targetLocation == null) return; // 안전 장치
             performGrappling(player, targetLocation);
         }
+    }
+
+    /**
+     * 쓴 충전 1개는 사용한 순간부터 charge-recharge-seconds(기본 30초) 뒤에 따로 돌아옵니다.
+     * 여러 발을 쓰면 각자 30초 뒤에 하나씩 돌아오며, 전부 쓰지 않아도 회복됩니다.
+     */
+    private void startRecharge(Player player) {
+        java.util.UUID uuid = player.getUniqueId();
+        SpecialAbilityManager manager = DF_Main.getInstance().getSpecialAbilityManager();
+        double seconds = DF_Main.getInstance().getGameConfigManager().getConfig()
+                .getDouble("upgrade.special-abilities.grappling_hook.details.charge-recharge-seconds", 30.0);
+        org.bukkit.Bukkit.getScheduler().runTaskLater(DF_Main.getInstance(), () -> {
+            Player current = org.bukkit.Bukkit.getPlayer(uuid);
+            if (current == null || !current.isOnline()) return;
+            manager.addCharge(current, this, 1);
+            current.playSound(current.getLocation(), Sound.BLOCK_CHAIN_PLACE, 0.6f, 1.6f);
+        }, (long) (seconds * 20));
     }
 
     // 이 메서드는 SpecialAbilityListener의 onEntityDamageByEntity에서 호출됩니다.

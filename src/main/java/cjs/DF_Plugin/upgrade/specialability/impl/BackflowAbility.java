@@ -303,6 +303,7 @@ public class BackflowAbility implements ISpecialAbility {
     private void runEffectAnimationAndLogic(Player player, Location center, double duration, double radius, double normalDamagePerSecond, double healthPercentDamage, double pullStrength, Map<Location, Biome> originalBiomes, List<Map<Location, BlockBackup>> originalBlockChunks) {
         final double radiusSquared = radius * radius;
         final Map<BlockDisplay, Double> risingBars = new HashMap<>();
+        final Set<UUID> hitEntities = new HashSet<>(); // 이미 첫 피해(최대 체력 40%)를 받은 대상
         final int upwardHeight = 200;
         final int downwardHeight = 50;
         final int radiusInt = (int) Math.ceil(radius);
@@ -438,7 +439,11 @@ public class BackflowAbility implements ISpecialAbility {
                     }
 
                     if (tickCounter % 4 == 0) {
-                        final double normalDamagePerApplication = normalDamagePerSecond / 5.0;
+                        // 피해: 처음 휘말릴 때 최대 체력의 40%, 이후 초당 최대 체력의 5% (4틱마다 1%)
+                        double firstHitPercent = DF_Main.getInstance().getGameConfigManager().getConfig()
+                                .getDouble("upgrade.special-abilities.backflow.details.first-hit-max-health-percent", 40.0) / 100.0;
+                        double perSecondPercent = DF_Main.getInstance().getGameConfigManager().getConfig()
+                                .getDouble("upgrade.special-abilities.backflow.details.max-health-percent-per-second", 5.0) / 100.0;
                         for (Entity entity : center.getWorld().getNearbyEntities(center.clone().add(0, 100, 0), radius, 100, radius)) {
                             if (entity instanceof LivingEntity target && !target.getUniqueId().equals(player.getUniqueId()) && target.isValid() && !target.isDead()) {
                                 Vector direction = center.toVector().subtract(target.getLocation().toVector());
@@ -448,21 +453,26 @@ public class BackflowAbility implements ISpecialAbility {
                                 target.setVelocity(target.getVelocity().add(direction.multiply(pullStrength * 0.1)));
                                 boolean isBoss = target instanceof Wither || target instanceof EnderDragon;
                                 double damageMultiplier = isBoss ? 0.1 : 1.0;
-                                double trueDamage = target.getHealth() * (healthPercentDamage * damageMultiplier);
-                                if (trueDamage > 0) {
-                                    double newHealth = Math.max(0.1, target.getHealth() - trueDamage);
-                                    target.setHealth(newHealth);
-                                    target.playHurtAnimation(target.getLocation().getYaw());
-                                }
-                                double finalNormalDamage = normalDamagePerApplication * damageMultiplier;
-                                if (finalNormalDamage > 0) {
-                                    ItemStack tridentItem = player.getInventory().getItemInMainHand();
-                                    player.setMetadata("df_skill_weapon", new FixedMetadataValue(DF_Main.getInstance(), tridentItem.clone()));
-                                    try {
-                                        target.damage(finalNormalDamage, player);
-                                    } finally {
-                                        player.removeMetadata("df_skill_weapon", DF_Main.getInstance());
+                                boolean firstHit = hitEntities.add(target.getUniqueId());
+                                double percent = firstHit ? firstHitPercent : perSecondPercent / 5.0;
+                                var maxHealthAttr = target.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH);
+                                double maxHealth = maxHealthAttr != null ? maxHealthAttr.getValue() : target.getHealth();
+                                double trueDamage = maxHealth * percent * damageMultiplier;
+                                if (trueDamage <= 0) continue;
+                                ItemStack tridentItem = player.getInventory().getItemInMainHand();
+                                player.setMetadata("df_skill_weapon", new FixedMetadataValue(DF_Main.getInstance(), tridentItem.clone()));
+                                try {
+                                    if (target.getHealth() - trueDamage > 0) {
+                                        // 방어구를 무시하는 고정 피해
+                                        target.setHealth(target.getHealth() - trueDamage);
+                                        target.playHurtAnimation(target.getLocation().getYaw());
+                                    } else {
+                                        // 체력이 바닥나면 처치자를 기록하며 마무리합니다.
+                                        target.setNoDamageTicks(0);
+                                        target.damage(target.getHealth() + 1000.0, player);
                                     }
+                                } finally {
+                                    player.removeMetadata("df_skill_weapon", DF_Main.getInstance());
                                 }
                             }
                         }

@@ -99,8 +99,6 @@ public class SetSettingsCommand {
             settingsEditor.openBossMobStrengthSettings(player);
         } else if (key.startsWith("discord.")) {
             plugin.getDiscordSetupUI().openAdminPanel(player);
-        } else if (key.startsWith("ranged-patch.")) {
-            settingsEditor.openRangedPatchSettings(player);
         } else {
             settingsEditor.openMainMenu(player);
         }

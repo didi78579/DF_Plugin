@@ -36,7 +36,7 @@ import java.util.function.Consumer;
  * - 가문 채널: 가문이 생기면 지정한 카테고리 안에 가문 전용 채팅방·통화방을 만들고,
  *   디스코드 계정을 연동한 가문원에게만 보기 권한을 줍니다. 가문원이 바뀌면 권한도 자동으로 맞춥니다.
  * - 계정 연동: 마크에서 /df discord link <디스코드 아이디> → 봇이 DM으로 인증코드 전송 → /df discord code <코드>
- *   전체 공지 채널을 볼 수 있는 사람만 연동할 수 있습니다.
+ *   디스코드 서버에 있는 사람은 누구나 연동할 수 있고, 연동하면 봇이 전체 공지 채널·가문 카테고리 보기 권한을 줍니다.
  *
  * 설정·연동 정보는 plugins/.../discord.yml 에 저장합니다. (설정 초기화에도 유지)
  * 디스코드 요청은 전용 스레드 한 개에서 순서대로 처리합니다.
@@ -54,7 +54,7 @@ public class DiscordManager {
 
     /** 전체 공지 알림 종류 (config: discord.global-alerts.<key>) */
     public enum GlobalAlert {
-        GAME("game"), RIFT("rift"), END("end"), DEATH("death"), CLAN("clan"), SERVER("server");
+        GAME("game"), RIFT("rift"), END("end"), CLAN("clan"), SERVER("server");
         final String key;
         GlobalAlert(String key) { this.key = key; }
     }
@@ -361,6 +361,14 @@ public class DiscordManager {
     }
 
     public void syncAllClans(Consumer<String> report) {
+        // 연동된 모든 사람에게 전체 공지 채널·가문 카테고리 보기 권한을 다시 맞춥니다.
+        ConfigurationSection links = data.getConfigurationSection("links");
+        if (links != null) {
+            for (String key : links.getKeys(false)) {
+                String id = links.getString(key + ".id");
+                if (id != null) grantBaseAccess(id);
+            }
+        }
         for (Clan clan : plugin.getClanManager().getAllClans()) {
             syncClan(clan.getName(), report);
         }
@@ -582,8 +590,7 @@ public class DiscordManager {
             String discordId = user.get("id").getAsString();
             String discordName = user.get("username").getAsString();
 
-            long perms = b.computePermissions(guildId, member, b.getChannel(channelId));
-            if (!DiscordBot.has(perms, DiscordBot.PERM_VIEW_CHANNEL)) return new String[]{"noperm", discordName};
+            // 전체 공지 채널을 볼 권한이 없어도 연동할 수 있습니다. 연동하면 봇이 필요한 권한을 줍니다.
 
             String code = String.format("%06d", random.nextInt(1_000_000));
             try {
@@ -601,7 +608,6 @@ public class DiscordManager {
                     player.sendMessage("§c[디스코드] 디스코드 서버에서 '" + query + "' 계정을 찾을 수 없습니다.");
                     player.sendMessage("§7  디스코드 사용자명(예: abc123) 또는 숫자로 된 사용자 ID를 입력하세요. 서버에 먼저 들어가 있어야 합니다.");
                 }
-                case "noperm" -> player.sendMessage("§c[디스코드] " + result[1] + " 계정은 전체 공지 채널을 볼 수 있는 권한이 없어 연동할 수 없습니다.");
                 case "nodm" -> {
                     player.sendMessage("§c[디스코드] " + result[1] + " 님에게 DM을 보낼 수 없습니다.");
                     player.sendMessage("§7  디스코드 서버 설정의 '개인정보 보호'에서 다이렉트 메시지를 허용한 뒤 다시 시도하세요.");
@@ -668,6 +674,7 @@ public class DiscordManager {
         data.set("links." + player.getUniqueId() + ".minecraft", player.getName());
         saveData();
         player.sendMessage("§a[디스코드] 디스코드 계정 " + link.discordName() + " 과(와) 연동되었습니다!");
+        grantBaseAccess(link.discordId());
 
         Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
         if (clan != null) {
@@ -676,9 +683,51 @@ public class DiscordManager {
         }
     }
 
+    /**
+     * 연동된 사람에게 전체 공지 채널(보기·기록 읽기)과 가문 카테고리(보기) 권한을 줍니다.
+     * 가문 전용 채널은 가문 동기화(syncClan)가 따로 맞춥니다.
+     */
+    public void grantBaseAccess(String discordUserId) {
+        String globalChannel = getGlobalChannelId();
+        String category = getCategoryId();
+        if (bot == null || (globalChannel.isEmpty() && category.isEmpty())) return;
+        async(b -> {
+            for (String channelId : new String[]{globalChannel, category}) {
+                if (channelId.isEmpty()) continue;
+                try {
+                    b.setPermissionOverwrite(channelId, discordUserId, 1, DiscordBot.PERM_VIEW_CHANNEL | DiscordBot.PERM_READ_HISTORY, 0);
+                } catch (DiscordBot.DiscordException e) {
+                    if (e.status != 404 && e.status != 400) throw e; // 서버를 나간 사람 등
+                }
+            }
+            return null;
+        }, null, null);
+    }
+
+    /** 연동 해제 시 봇이 준 전체 공지·카테고리 권한을 거둡니다. */
+    public void revokeBaseAccess(String discordUserId) {
+        String globalChannel = getGlobalChannelId();
+        String category = getCategoryId();
+        if (bot == null) return;
+        async(b -> {
+            for (String channelId : new String[]{globalChannel, category}) {
+                if (channelId.isEmpty()) continue;
+                try {
+                    b.deletePermissionOverwrite(channelId, discordUserId);
+                } catch (DiscordBot.DiscordException e) {
+                    if (e.status != 404) throw e;
+                }
+            }
+            return null;
+        }, null, null);
+    }
+
     public void unlink(UUID playerId) {
-        if (getLinkedDiscordId(playerId) == null) return;
+        String discordId = getLinkedDiscordId(playerId);
+        if (discordId == null) return;
         data.set("links." + playerId, null);
+        // 같은 디스코드 계정이 다른 마크 계정에 다시 연동되는 경우(confirmLink)에는 바로 다시 권한을 줍니다.
+        revokeBaseAccess(discordId);
         saveData();
         Clan clan = plugin.getClanManager().getClanByPlayer(playerId);
         if (clan != null) scheduleClanSync(clan.getName());

@@ -220,7 +220,6 @@ public final class DF_Main extends JavaPlugin {
         getServer().getPluginManager().registerEvents(playerDeathManager, this);
         getServer().getPluginManager().registerEvents(new PlayerDeathListener(), this);
         getServer().getPluginManager().registerEvents(new ChatControlListener(this), this);
-        getServer().getPluginManager().registerEvents(new cjs.DF_Plugin.world.RangedWeaponPatchListener(this), this);
         getServer().getPluginManager().registerEvents(discordSetupUI, this);
         getServer().getPluginManager().registerEvents(new cjs.DF_Plugin.discord.DiscordEventListener(this), this);
         discordManager.startTasks();
@@ -230,6 +229,8 @@ public final class DF_Main extends JavaPlugin {
 
     private void registerUpgradeListeners() {
         getServer().getPluginManager().registerEvents(new UpgradeListener(this), this);
+        getServer().getPluginManager().registerEvents(new cjs.DF_Plugin.upgrade.SmithingUpgradeListener(this), this);
+        getServer().getPluginManager().registerEvents(new cjs.DF_Plugin.upgrade.LegacySwordRefreshListener(this), this);
         getServer().getPluginManager().registerEvents(new SpecialAbilityListener(this), this);
         getServer().getPluginManager().registerEvents(new TridentPassiveListener(this), this);
         getServer().getPluginManager().registerEvents(new CrossbowPassiveListener(this), this);

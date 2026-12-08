@@ -21,6 +21,7 @@ import org.bukkit.potion.PotionEffectType;
 public class LaserShotAbility implements ISpecialAbility, Listener {
 
     private static final String LASER_ARROW_KEY = "df_laser_shot_arrow";
+    private static final String LASER_MULTIPLIER_KEY = "df_laser_shot_multiplier";
 
     @Override
     public String getInternalName() {
@@ -34,7 +35,7 @@ public class LaserShotAbility implements ISpecialAbility, Listener {
 
     @Override
     public String getDescription() {
-        return "§7맞은 대상을 짧게 발광시킵니다.";
+        return "§7화살이 10배 빠르게 날아가고(피해는 그대로) 맞은 대상을 짧게 발광시킵니다.";
     }
 
     @Override
@@ -54,7 +55,24 @@ public class LaserShotAbility implements ISpecialAbility, Listener {
         if (!(event.getProjectile() instanceof AbstractArrow arrow)) return;
 
         arrow.setMetadata(LASER_ARROW_KEY, new FixedMetadataValue(plugin, true));
+        // 화살 속도를 N배로 올립니다. 바닐라 화살 피해는 속도에 비례하므로, 맞을 때 N으로 나눠 피해는 그대로 둡니다.
+        double multiplier = configManager.getConfig().getDouble("upgrade.special-abilities.laser_shot.details.velocity-multiplier", 10.0);
+        if (multiplier > 1.0) {
+            arrow.setVelocity(arrow.getVelocity().multiply(multiplier));
+            arrow.setMetadata(LASER_MULTIPLIER_KEY, new FixedMetadataValue(plugin, multiplier));
+        }
         arrow.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
+    }
+
+    /** 빨라진 만큼 늘어난 피해를 되돌려, 레이저 화살 피해가 일반 쇠뇌 화살과 같게 합니다. (힘 인챈트도 그대로 적용) */
+    @EventHandler(priority = org.bukkit.event.EventPriority.LOW, ignoreCancelled = true)
+    public void onLaserArrowDamage(org.bukkit.event.entity.EntityDamageByEntityEvent event) {
+        if (!(event.getDamager() instanceof AbstractArrow arrow)) return;
+        if (!arrow.hasMetadata(LASER_MULTIPLIER_KEY)) return;
+        double multiplier = arrow.getMetadata(LASER_MULTIPLIER_KEY).getFirst().asDouble();
+        if (multiplier > 1.0) {
+            event.setDamage(event.getDamage() / multiplier);
+        }
     }
 
     @EventHandler

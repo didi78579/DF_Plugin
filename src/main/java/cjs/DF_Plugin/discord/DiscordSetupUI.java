@@ -381,7 +381,7 @@ public class DiscordSetupUI implements Listener {
             player.sendMessage("§83. 전체 공지 채널: 서버를 먼저 선택하세요");
         } else if (discord.getGlobalChannelId().isEmpty()) {
             player.sendMessage(LEGACY.deserialize("§f3. 전체 공지 채널: §c● 미선택 ")
-                    .append(button("§a[채널 선택]", "/df admin discord channels", "§7공지를 보낼 채널을 고릅니다.\n§7이 채널을 볼 수 있는 사람만 계정 연동이 가능합니다.")));
+                    .append(button("§a[채널 선택]", "/df admin discord channels", "§7공지를 보낼 채널을 고릅니다.\n§7계정을 연동하면 봇이 이 채널 보기 권한을 자동으로 줍니다.")));
         } else {
             player.sendMessage(LEGACY.deserialize("§f3. 전체 공지 채널: §a● #" + discord.getGlobalChannelName() + " ")
                     .append(button("§e[변경]", "/df admin discord channels", "§7다른 채널을 고릅니다."))
@@ -410,7 +410,6 @@ public class DiscordSetupUI implements Listener {
                 .append(toggle("차원의 균열", "discord.global-alerts.rift")).append(Component.text(" "))
                 .append(toggle("엔드 이벤트", "discord.global-alerts.end")));
         player.sendMessage(Component.text("           ")
-                .append(toggle("사망/탈락", "discord.global-alerts.death")).append(Component.text(" "))
                 .append(toggle("가문 소식", "discord.global-alerts.clan")).append(Component.text(" "))
                 .append(toggle("서버 열림/닫힘", "discord.global-alerts.server")));
         player.sendMessage(LEGACY.deserialize("§f가문 채널: ")

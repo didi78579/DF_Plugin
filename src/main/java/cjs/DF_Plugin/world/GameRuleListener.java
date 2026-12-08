@@ -79,9 +79,13 @@ public class GameRuleListener implements Listener {
     /**
      * 불사의 토템 쿨다운 시스템
      */
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onEntityResurrect(EntityResurrectEvent event) {
         if (!(event.getEntity() instanceof Player player)) {
+            return;
+        }
+        // 토템을 들고 있지 않으면(그냥 사망) 이 이벤트는 처음부터 취소 상태로 들어옵니다 → 쿨타임을 걸지 않습니다.
+        if (event.getHand() == null) {
             return;
         }
 

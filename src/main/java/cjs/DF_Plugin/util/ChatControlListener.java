@@ -31,6 +31,22 @@ public class ChatControlListener implements Listener {
         }
     }
 
+    /** 전체 채팅이 꺼져 있으면 추방(킥)될 때의 퇴장 메시지도 숨깁니다. */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onPlayerKick(org.bukkit.event.player.PlayerKickEvent event) {
+        if (plugin.getGameConfigManager().getConfig().getBoolean("utility.chat-disabled", true)) {
+            event.leaveMessage(net.kyori.adventure.text.Component.empty());
+        }
+    }
+
+    /** 전체 채팅이 꺼져 있으면 사망·킬 로그도 숨깁니다. */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onPlayerDeath(org.bukkit.event.entity.PlayerDeathEvent event) {
+        if (plugin.getGameConfigManager().getConfig().getBoolean("utility.chat-disabled", true)) {
+            event.deathMessage(null);
+        }
+    }
+
     /**
      * 'utility.chat-disabled' 설정이 true일 경우 전체 채팅을 막습니다.
      */
