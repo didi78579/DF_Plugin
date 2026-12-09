@@ -23,7 +23,7 @@ public class ToolBeltAbility implements ISpecialAbility {
 
     @Override
     public String getDescription() {
-        return "§7F키를 눌러 핫바와 인벤토리의 아이템을 교체합니다.";
+        return "§7Shift + F키를 눌러 핫바와 인벤토리의 아이템을 교체합니다.";
     }
 
     @Override
@@ -40,6 +40,10 @@ public class ToolBeltAbility implements ISpecialAbility {
     @Override
     public void onPlayerSwapHandItems(PlayerSwapHandItemsEvent event, Player player, ItemStack item) {
         // 이 이벤트는 '바지'에 부여된 능력이므로, item은 바지 아이템입니다.
+        // 웅크린 채(Shift) F키를 눌렀을 때만 발동합니다. 그냥 F키는 바닐라 손 바꾸기 그대로입니다.
+        if (!player.isSneaking()) {
+            return;
+        }
         // 주 손에 들고 있는 아이템을 확인합니다.
         ItemStack mainHandItem = player.getInventory().getItemInMainHand();
 

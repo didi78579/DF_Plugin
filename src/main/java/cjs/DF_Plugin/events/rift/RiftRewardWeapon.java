@@ -121,6 +121,10 @@ public final class RiftRewardWeapon {
                 int level = kv.length > 1 ? Integer.parseInt(kv[1]) : enchant.getMaxLevel();
                 meta.addEnchant(enchant, level, true);
             }
+            if (reward.getType() == Material.NETHERITE_SWORD) {
+                meta.addEnchant(Enchantment.BANE_OF_ARTHROPODS, 5, true);
+                meta.addEnchant(Enchantment.SMITE, 5, true);
+            }
             reward.setItemMeta(meta);
         }
         return reward;

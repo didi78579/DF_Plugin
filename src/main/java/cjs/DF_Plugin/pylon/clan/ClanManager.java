@@ -74,6 +74,7 @@ public class ClanManager {
             clanSection.set("last-sub-pylon-recovery-time", clan.getLastSubPylonRecoveryTime());
             clanSection.set("last-firework-time", clan.getLastFireworkTime());
             clanSection.set("discord-webhook-url", clan.getDiscordWebhookUrl());
+            clanSection.set("start-location", clan.getStartLocation() != null ? PluginUtils.serializeLocation(clan.getStartLocation()) : null);
             clanSection.set("feature-unlock-levels", clan.getFeatureUnlockLevels());
         });
 
@@ -118,6 +119,10 @@ public class ClanManager {
             clan.setLastPylonRecoveryTime(clanSection.getLong("last-pylon-recovery-time"));
             clan.setLastSubPylonRecoveryTime(clanSection.getLong("last-sub-pylon-recovery-time"));
             clan.setLastFireworkTime(clanSection.getLong("last-firework-time"));
+            String startLocString = clanSection.getString("start-location");
+            if (startLocString != null && !startLocString.isEmpty()) {
+                clan.setStartLocation(PluginUtils.deserializeLocation(startLocString));
+            }
             // feature-unlock-levels 로드
             ConfigurationSection unlockSection = clanSection.getConfigurationSection("feature-unlock-levels");
             if (unlockSection != null) {
@@ -158,14 +163,13 @@ public class ClanManager {
         clans.put(name.toLowerCase(), clan);
         playerClanMap.put(leader.getUniqueId(), clan);
 
-        // 게임 도중 가문 생성 시, 시작 지점을 할당하고 플레이어를 재접속시켜 해당 위치로 이동하게 합니다.
+        // 게임 도중 가문 생성 시: 랜덤 시작 지점을 정해 둡니다. (주 파일런이 없을 때 사망하면 그곳에서 부활)
+        // 시작 지점으로 순간이동은 하지 않고, 가문 대표에게 주 파일런 코어만 바로 줍니다.
         if (plugin.getGameStartManager().isGameStarted()) {
             Location startLoc = plugin.getGameStartManager().getRandomSafeLocation(leader.getWorld());
             clan.setStartLocation(startLoc);
-            // 리더가 다음 접속 시 시작 지점으로 이동하도록 초기 텔레포트 플래그를 리셋합니다.
-            plugin.getPlayerDataManager().setInitialTeleportDone(leader.getUniqueId(), false);
-            // 재접속을 유도하여 PlayerJoinListener 로직을 태웁니다.
-            leader.kickPlayer("§a[가문] §a가문이 생성되었습니다. 재접속하여 시작 지점으로 이동해주세요.");
+            cjs.DF_Plugin.util.InventoryUtils.giveOrDropItems(leader, cjs.DF_Plugin.item.CustomItemFactory.createMainPylonCore());
+            plugin.getPlayerDataManager().setInitialTeleportDone(leader.getUniqueId(), true);
         }
 
         saveClanData(clan);
@@ -351,6 +355,8 @@ public class ClanManager {
         clanSection.set("last-sub-pylon-recovery-time", clan.getLastSubPylonRecoveryTime());
         clanSection.set("last-firework-time", clan.getLastFireworkTime());
         clanSection.set("discord-webhook-url", clan.getDiscordWebhookUrl());
+        // 게임 시작 시 정해진 랜덤 시작 지점 (주 파일런이 없을 때 사망하면 여기서 부활) - 재시작해도 유지
+        clanSection.set("start-location", clan.getStartLocation() != null ? PluginUtils.serializeLocation(clan.getStartLocation()) : null);
         clanSection.set("feature-unlock-levels", clan.getFeatureUnlockLevels());
         cdm.saveConfig(); // 개별 저장은 즉시 파일에 반영
     }

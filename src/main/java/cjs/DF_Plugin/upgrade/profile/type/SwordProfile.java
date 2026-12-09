@@ -31,18 +31,12 @@ public class SwordProfile implements IUpgradeableProfile {
         meta.removeAttributeModifier(Attribute.ATTACK_DAMAGE);
         meta.removeAttributeModifier(Attribute.ATTACK_SPEED);
 
-        double baseDamage = getBaseDamageModifier(item.getType());
-        double bonusDamage = meta.getPersistentDataContainer().getOrDefault(CustomItemFactory.BONUS_DAMAGE_KEY, PersistentDataType.DOUBLE, 0.0);
-        double totalDamage = baseDamage + bonusDamage;
+        double totalDamage = getDamageModifier(item.getType(), meta);
 
         AttributeModifier damageModifier = new AttributeModifier(ATTACK_DAMAGE_MODIFIER_KEY, totalDamage, AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.HAND);
         meta.addAttributeModifier(Attribute.ATTACK_DAMAGE, damageModifier);
 
-        // 강화 단계에 비례한 공격 속도 (10강도 공격 쿨타임이 그대로 있습니다)
-        final double baseAttackSpeedAttribute = -2.4;
-        double speedBonusPerLevel = DF_Main.getInstance().getGameConfigManager().getConfig()
-                .getDouble("upgrade.generic-bonuses.sword.attack-speed-per-level", 0.3);
-        double finalAttackSpeedModifierValue = baseAttackSpeedAttribute + speedBonusPerLevel * level;
+        double finalAttackSpeedModifierValue = getAttackSpeed(level) - 4.0;
         AttributeModifier speedModifier = new AttributeModifier(BASE_ATTACK_SPEED_MODIFIER_KEY, finalAttackSpeedModifierValue, AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.HAND);
         meta.addAttributeModifier(Attribute.ATTACK_SPEED, speedModifier);
 
@@ -60,13 +54,37 @@ public class SwordProfile implements IUpgradeableProfile {
         lore.add("§7주 손에 있을 때:");
         lore.add(String.format(" §2%.1f 공격력", getBaseDamageModifier(item.getType()) + 1.0 + bonusDamage)); // 아이템 기본 공격력 1을 더함
 
-        double baseAttackSpeed = 1.6; // 기본 공격 속도
-        double speedBonusPerLevel = DF_Main.getInstance().getGameConfigManager().getConfig()
-                .getDouble("upgrade.generic-bonuses.sword.attack-speed-per-level", 0.3);
-        double finalAttackSpeed = baseAttackSpeed + (speedBonusPerLevel * level);
-        lore.add(String.format(" §2%.2f 공격 속도", finalAttackSpeed));
+        lore.add(String.format(" §2%.2f 공격 속도", getAttackSpeed(level)));
 
         return lore;
+    }
+
+    public boolean hasOutdatedDamage(ItemStack item, ItemMeta meta) {
+        var modifiers = meta.getAttributeModifiers(Attribute.ATTACK_DAMAGE);
+        return modifiers != null && modifiers.stream().anyMatch(modifier ->
+                modifier.getKey().equals(ATTACK_DAMAGE_MODIFIER_KEY)
+                        && Double.compare(modifier.getAmount(), getDamageModifier(item.getType(), meta)) != 0);
+    }
+
+    private double getDamageModifier(Material material, ItemMeta meta) {
+        double bonusDamage = meta.getPersistentDataContainer()
+                .getOrDefault(CustomItemFactory.BONUS_DAMAGE_KEY, PersistentDataType.DOUBLE, 0.0);
+        return getBaseDamageModifier(material) + bonusDamage;
+    }
+
+    public boolean hasOutdatedSpeed(ItemMeta meta, int level) {
+        var modifiers = meta.getAttributeModifiers(Attribute.ATTACK_SPEED);
+        double expectedAmount = getAttackSpeed(level) - 4.0;
+        return modifiers != null && modifiers.stream().anyMatch(modifier ->
+                modifier.getAmount() >= 100
+                        || (modifier.getKey().equals(BASE_ATTACK_SPEED_MODIFIER_KEY)
+                        && Double.compare(modifier.getAmount(), expectedAmount) != 0));
+    }
+
+    private double getAttackSpeed(int level) {
+        double speedBonusPerLevel = DF_Main.getInstance().getGameConfigManager().getConfig()
+                .getDouble("upgrade.generic-bonuses.sword.attack-speed-bonus-per-level", 0.5);
+        return 1.6 + speedBonusPerLevel * level;
     }
 
     private double getBaseDamageModifier(Material material) {

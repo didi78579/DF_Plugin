@@ -39,7 +39,6 @@ public class EndEventManager {
 
     public EndEventManager(DF_Main plugin) {
         this.plugin = plugin;
-        loadState();
     }
 
     /**
@@ -90,13 +89,16 @@ public class EndEventManager {
 
         // 엔드를 열기 전에 항상 월드를 초기화하여 새로운 경험을 제공합니다.
         plugin.getLogger().info("[엔드 이벤트] Resetting The End before opening...");
-        plugin.getWorldManager().resetWorld("world_the_end");
+        if (!plugin.getWorldManager().resetEndWorld()) {
+            Bukkit.broadcastMessage("§c[엔드 이벤트] 월드 초기화에 실패해 엔드를 열 수 없습니다.");
+            return;
+        }
 
         // 월드가 로드되었는지 확인하고, 그렇지 않으면 생성합니다.
-        World endWorld = Bukkit.getWorld("world_the_end");
+        World endWorld = Bukkit.getWorld(NamespacedKey.minecraft("the_end"));
         if (endWorld == null) {
             plugin.getLogger().info("[엔드 이벤트] The End world is not loaded, creating it now...");
-            endWorld = new WorldCreator("world_the_end")
+            endWorld = new WorldCreator(NamespacedKey.minecraft("the_end"))
                     .environment(World.Environment.THE_END)
                     .createWorld();
             if (endWorld == null) {
@@ -182,10 +184,10 @@ public class EndEventManager {
 
         if (killer != null) {
             killer.getInventory().addItem(MasterCompass.createMasterCompass());
-            killer.sendMessage("§a엔더 드래곤을 처치하여 §5마스터 컴퍼스§a를 획득했습니다!");
+            killer.sendMessage("§5[엔드 이벤트] §f엔더 드래곤을 처치하여 §5마스터 컴퍼스§f를 획득했습니다!");
         }
 
-        World endWorld = Bukkit.getWorld("world_the_end");
+        World endWorld = Bukkit.getWorld(NamespacedKey.minecraft("the_end"));
         if (endWorld != null) {
             scatterRewards(endWorld);
             Bukkit.broadcastMessage("§5[엔드 이벤트] §d엔더 드래곤이 쓰러졌습니다! 하늘에서 보상이 쏟아집니다!");
@@ -218,7 +220,7 @@ public class EndEventManager {
         collapseBossBar = Bukkit.createBossBar("§c엔드 월드 붕괴까지...", BarColor.RED, BarStyle.SOLID);
         collapseBossBar.setVisible(true);
 
-        World endWorld = Bukkit.getWorld("world_the_end");
+        World endWorld = Bukkit.getWorld(NamespacedKey.minecraft("the_end"));
         if (endWorld != null) {
             endWorld.getPlayers().forEach(collapseBossBar::addPlayer);
         }
@@ -258,7 +260,7 @@ public class EndEventManager {
             openTask = null;
         }
 
-        World endWorld = Bukkit.getWorld("world_the_end");
+        World endWorld = Bukkit.getWorld(NamespacedKey.minecraft("the_end"));
         if (endWorld != null) {
             // 플레이어 목록을 복사하여 반복 중 텔레포트로 인한 리스트 변경 오류를 방지합니다.
             for (Player player : new java.util.ArrayList<>(endWorld.getPlayers())) {
@@ -276,7 +278,9 @@ public class EndEventManager {
         cjs.DF_Plugin.discord.DiscordManager.sendGlobal(cjs.DF_Plugin.discord.DiscordManager.GlobalAlert.END, "🌌 엔드 월드 붕괴", ("§5[엔드 이벤트] §4엔드 월드가 붕괴하여 닫혔습니다.").replace("§5[엔드 이벤트] ", ""), cjs.DF_Plugin.discord.DiscordManager.COLOR_END);
         plugin.getLogger().info("[엔드 이벤트] The End has been closed and is being reset.");
 
-        plugin.getWorldManager().resetWorld("world_the_end");
+        if (!plugin.getWorldManager().resetEndWorld()) {
+            Bukkit.broadcastMessage("§c[엔드 이벤트] 월드 초기화에 실패했습니다. 서버 로그를 확인하세요.");
+        }
     }
 
     public void teleportPlayerToSafety(Player player) {

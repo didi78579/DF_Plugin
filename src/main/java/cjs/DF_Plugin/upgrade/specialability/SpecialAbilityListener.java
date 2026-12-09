@@ -173,12 +173,34 @@ public class SpecialAbilityListener implements Listener {
      */
     private boolean isSkillDamage(EntityDamageByEntityEvent event) {
         Entity damager = event.getDamager();
+        // 능력이 플레이어 명의로 직접 준 피해 (작살 충격파, 슈퍼차지, 뇌창 번개 등)
         if (damager instanceof Player attacker) {
-            // A direct attack from a player is only a skill if explicitly marked.
             return attacker.hasMetadata("df_skill_damage");
         }
-        // Any damage not from a direct player melee attack (e.g., projectiles, AoE) is considered skill damage.
-        return !(damager instanceof Player);
+        // 능력이 쏜 투사체 (뇌창 발사·공전 삼지창, 슈퍼차지 화살)
+        return damager.hasMetadata(cjs.DF_Plugin.upgrade.specialability.impl.LightningSpearAbility.PROJECTILE_META_KEY)
+                || damager.hasMetadata(cjs.DF_Plugin.upgrade.specialability.impl.LightningSpearAbility.FLOATING_TRIDENT_META_KEY)
+                || damager.hasMetadata("supercharge_arrow");
+        // 그 밖의 모든 피해(몹 공격, 일반 화살·삼지창, 폭발 등)는 일반 피해입니다.
+    }
+
+    /** 바지 강화·보너스로 얻는 스킬 피해 감소 비율 (역류 같은 고정 피해에도 사용) */
+    public static double getSkillReduction(Player player) {
+        return getSkillReduction(player.getInventory().getArmorContents());
+    }
+
+    public static double getSkillReduction(ItemStack[] armor) {
+        DF_Main plugin = DF_Main.getInstance();
+        double total = 0;
+        for (ItemStack armorPiece : armor) {
+            if (armorPiece == null || !armorPiece.hasItemMeta()) continue;
+            if (armorPiece.getType().name().endsWith("_LEGGINGS")) {
+                total += plugin.getUpgradeManager().getUpgradeLevel(armorPiece) / 100.0;
+            }
+            total += armorPiece.getItemMeta().getPersistentDataContainer()
+                    .getOrDefault(CustomItemFactory.BONUS_SKILL_REDUCTION_KEY, PersistentDataType.DOUBLE, 0.0);
+        }
+        return total;
     }
 
     @EventHandler
@@ -190,6 +212,26 @@ public class SpecialAbilityListener implements Listener {
         // 플레이어가 착용한 모든 장비의 능력을 확인 (예: 낙하 데미지 면역)
         for (ItemStack armor : player.getInventory().getArmorContents()) {
             dispatchInteractAbilityEvent(armor, (ability, isMain) -> ability.onEntityDamage(event, player, armor));
+        }
+    }
+
+    /**
+     * 뇌창의 공전 삼지창·발사 삼지창이 소유자(시전자)와 부딪히는 것을 아예 막습니다.
+     * 충돌 판정 자체를 취소하므로 피해·튕김·소리 없이 그대로 통과합니다.
+     */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onLightningSpearHitOwner(org.bukkit.event.entity.ProjectileHitEvent event) {
+        if (!(event.getEntity() instanceof Trident trident) || event.getHitEntity() == null) return;
+        UUID ownerId = null;
+        for (String key : new String[]{cjs.DF_Plugin.upgrade.specialability.impl.LightningSpearAbility.FLOATING_TRIDENT_META_KEY,
+                cjs.DF_Plugin.upgrade.specialability.impl.LightningSpearAbility.PROJECTILE_META_KEY}) {
+            if (trident.hasMetadata(key) && trident.getMetadata(key).getFirst().value() instanceof UUID id) {
+                ownerId = id;
+                break;
+            }
+        }
+        if (ownerId != null && event.getHitEntity().getUniqueId().equals(ownerId)) {
+            event.setCancelled(true);
         }
     }
 
@@ -223,7 +265,8 @@ public class SpecialAbilityListener implements Listener {
             if (isSkillDamage(event)) {
                 double reduction = getSkillDamageReductionFromArmor(victim);
                 damage *= (1.0 - reduction);
-            } else if (event.getDamager() instanceof LivingEntity) {
+            } else {
+                // 몹·플레이어 근접, 일반 화살·삼지창, 폭발 등 능력이 아닌 모든 피해
                 double reduction = getDamageReductionFromArmor(victim, "generic");
                 damage *= (1.0 - reduction);
             }
@@ -405,7 +448,7 @@ public class SpecialAbilityListener implements Listener {
 
         if (hasLore(item, "뇌창")) {
             player.setVelocity(new Vector(0, 0, 0));
-            player.sendMessage("§c뇌창 모드에서는 역류를 사용할 수 없습니다.");
+            player.sendMessage("§3[삼지창] §c뇌창 모드에서는 역류를 사용할 수 없습니다.");
             return;
         }
 

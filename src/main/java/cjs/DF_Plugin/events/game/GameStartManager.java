@@ -67,25 +67,21 @@ public class GameStartManager {
         for (Player player : Bukkit.getOnlinePlayers()) {
             Clan playerClan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
             if (isTeamMode && playerClan != null) {
-                player.kickPlayer("§a[알림] §a팀모드 게임이 시작되었습니다. 재접속하여 시작 지점으로 이동해주세요.");
+                // 팀 모드: 가문원은 그 자리에서 서바이벌로 시작합니다. (시작 지점 순간이동 없음)
+                player.setGameMode(GameMode.SURVIVAL);
+                if (playerClan.getLeader().equals(player.getUniqueId())) {
+                    InventoryUtils.giveOrDropItems(player, CustomItemFactory.createMainPylonCore());
+                }
+                plugin.getPlayerDataManager().setInitialTeleportDone(player.getUniqueId(), true);
                 continue;
             }
 
             if (playerClan != null && playerClan.getLeader().equals(player.getUniqueId())) {
-                // 리더: 가문 시작 지점으로 텔레포트
-                Location startLoc = playerClan.getStartLocation();
-                if (startLoc != null) {
-                    player.teleport(startLoc);
-                    player.setGameMode(GameMode.SURVIVAL); // 리더는 서바이벌 모드
-                    // 게임 시작 시 가문 대표에게 파일런 코어를 지급합니다.
-                    InventoryUtils.giveOrDropItems(player, CustomItemFactory.createMainPylonCore());
-                    // 이미 텔레포트되었으므로, 재접속 시 다시 이동하지 않도록 플래그를 업데이트합니다.
-                    plugin.getPlayerDataManager().setInitialTeleportDone(player.getUniqueId(), true);
-                } else {
-                    player.sendMessage("§c[알림] §c가문 시작 지점을 찾을 수 없습니다. 기본 스폰으로 이동합니다.");
-                    player.teleport(player.getWorld().getSpawnLocation());
-                    player.setGameMode(GameMode.SURVIVAL);
-                }
+                // 리더: 그 자리에서 서바이벌로 시작하고 주 파일런 코어를 받습니다.
+                // (랜덤 시작 지점은 주 파일런 없이 사망했을 때의 부활 위치로만 쓰입니다)
+                player.setGameMode(GameMode.SURVIVAL);
+                InventoryUtils.giveOrDropItems(player, CustomItemFactory.createMainPylonCore());
+                plugin.getPlayerDataManager().setInitialTeleportDone(player.getUniqueId(), true);
             } else {
                 // 비리더 또는 클랜 없는 플레이어: 관전 모드로 전환 및 제한 적용
                 plugin.getSpectatorManager().setSpectator(player);

@@ -59,10 +59,10 @@ upgrade:
     supercharge:      { cooldown: 0.0, charges: 1, details: { charge-time-seconds: 5.0, charged-duration-seconds: 5.0, damage: 20.0, target-knockback-strength: 1.5, shooter-knockback-strength: 0.8, sonic-wave-range: 45.0, speed-multiplier: 3.0, hit-radius: 0.5 } }
     passive_absorption: { cooldown: 0.0, charges: 0, details: { max-absorption: 20.0, regen-amount: 1.0, regen-interval-seconds: 2.0, regen-delay-seconds: 30.0 } }
     laser_shot:       { cooldown: 0.0,  charges: 0, details: { required-level: 10, velocity-multiplier: 10.0, glow-duration-seconds: 0.5 } }
-    backflow:         { cooldown: 300.0, details: { effect-duration-seconds: 3.0, radius: 8.0, pull-strength: 2.5, first-hit-max-health-percent: 40.0, max-health-percent-per-second: 5.0 } }
+    backflow:         { cooldown: 300.0, details: { effect-duration-seconds: 3.0, radius: 8.0, pull-strength: 2.5, first-hit-max-health-percent: 60.0, max-health-percent-per-second: 5.0 } }
     # 창 급강하: 원본 피해 = reference-damage × (높이/reference-height) × (창 공격력/reference-attack). 기본값은 30칸·날카로움5 네더라이트 창으로 보호16 10강 풀셋에 약 24
     harpoon:          { details: { dive-gauge-multiplier: 3.0, reference-damage: 88.5, reference-height: 30.0, reference-attack: 8.0, max-height: 100.0 } }
-    lightning_spear:  { cooldown: 0.1,  charges: 0, details: { max-charges: 5, stack-duration-seconds: 30.0, extra-physical-damage: 8.0, lightning-damage: 24.0, reference-attack: 11.5, timeout-seconds: 10.0, orbit-radius: 1.9, sprint-orbit-radius: 1.5 } }
+    lightning_spear:  { cooldown: 0.1,  charges: 0, details: { max-charges: 5, stack-duration-seconds: 30.0, extra-physical-damage: 8.0, lightning-damage: 24.0, physical-damage-multiplier: 0.75, lightning-damage-multiplier: 0.75, reference-attack: 11.5, timeout-seconds: 10.0, orbit-radius: 1.9, sprint-orbit-radius: 1.5 } }
     vampirism:        { cooldown: 90.0, charges: 1, details: { health-steal-percent: 40.0, damage-multiplier: 0.5 } }
     shield_bash:      { cooldown: 75.0, charges: 1, details: { dash-strength: 4.0, shockwave-delay-ticks: 6, shockwave-radius-x: 3.0, shockwave-radius-y: 2.0, shockwave-radius-z: 3.0, launch-strength: 1.2 } }
     shield_breaker:   { cooldown: 90.0, charges: 1, details: { shield-cooldown-seconds: 30 } }
@@ -89,7 +89,7 @@ upgrade:
     trident: { slowness-duration-seconds: 3.0, slowness-level: 2, spread-radius: 3.0, spread-velocity-multiplier: 0.1, riptide-velocity-multiplier: 1.0 }
     fishing_rod: { velocity-bonus-per-level: 0.4 }
     shield: { unbreaking-per-level: 1.0 }
-    sword: { attack-speed-per-level: 0.3 }
+    sword: { attack-speed-bonus-per-level: 0.5 }
 
 # ==================================================================
 # 파일런 시스템 (Pylon System)
@@ -131,6 +131,8 @@ pylon:
   recruitment:
     # 모집 방식: "select" 또는 "roulette"
     mode: "roulette"
+    # 디스코드 계정을 연동한 플레이어만 모집 후보에 넣을지 (디스코드 봇이 연결돼 있을 때만 적용)
+    require-discord-link: true
     # 가문원 1명당 모집 비용 (다이아몬드)
     cost-per-member: 64
     # 가문 최대 인원수
@@ -208,9 +210,32 @@ items:
 # ==================================================================
 # 보스 & 이벤트 (Bosses & Events)
 # ==================================================================
+# 엔더 드래곤 보스전 (페이즈·패턴). 패턴 피해는 방어 적용 전 값입니다.
+dragon-boss:
+  enabled: true
+  # 드래곤의 바닐라 공격(날개·머리·브레스·화염구) 피해 배율
+  damage-multiplier: 3.0
+  # 화염구가 직접 맞았을 때 피해 / 브레스 장판 지속 시간(초)
+  fireball-impact-damage: 20.0
+  breath-duration-seconds: 60
+  # 패턴 하나가 끝난 뒤 다음 패턴까지 쉬는 시간(초). 패턴은 쓸 수 있는 것 중 무작위로 고릅니다.
+  pattern-interval-seconds: 6
+  # 다이브: 대상 자리에 경고 후 내리꽂아 충격파 + 원형으로 퍼지는 마법 파동(점프로 넘을 수 있음)
+  dive: { enabled: true, cooldown-seconds: 25, damage: 40.0, radius: 7.0, wave-radius: 14.0, wave-damage: 15.0 }
+  # 연속 다이브: 무작위 플레이어에게 연달아 다이브
+  multi-dive: { enabled: true, cooldown-seconds: 40, count: 3, damage: 30.0 }
+  # 연속 화염구
+  chain-fireball: { enabled: true, cooldown-seconds: 20, count: 5 }
+  # 유성우: 모든 플레이어 주변에 큰 화염구가 떨어짐. 떨어질 곳에 범위 표시, 떨어진 뒤 마법 파동
+  meteor: { enabled: true, cooldown-seconds: 35, count-per-player: 2, radius: 4.0, damage: 30.0, wave-radius: 10.0, wave-damage: 12.0 }
+  # 공허빔: 중앙 위로 날아가 아래로 광선을 쏘며 회전 (중앙에서 start→end 칸까지 turns바퀴)
+  void-beam: { enabled: true, cooldown-seconds: 45, damage: 30.0, start-radius: 10.0, end-radius: 30.0, turns: 5.0, duration-seconds: 15.0 }
+  # 착지(퍼치): 이 간격마다 포탈에 내려앉습니다. 착지 중에는 패턴을 쓰지 않습니다.
+  perch: { enabled: true, interval-seconds: 60 }
+# 보스가 받는 피해를 1/배율로 줄입니다. (10 = 체력 10배와 같은 효과, 최대 체력은 바꾸지 않음)
 boss-mob-strength:
-  ender_dragon: 3.0
-  wither: 3.0
+  ender_dragon: 10.0
+  wither: 20.0
 events:
   
   rift:
@@ -230,6 +255,7 @@ events:
     # 균열 보상 (드래곤 알을 주우면 아래 중 하나가 10강으로 지급됩니다)
     # 형식: "아이템 인챈트:레벨 인챈트:레벨 ..."  (인챈트 이름은 마인크래프트 ID)
     # 강화 시스템이 붙이는 인챈트(삼지창 급류, 철퇴 돌풍 등)는 자동으로 붙습니다.
+    # 네더라이트 검 보상에는 살충 V와 강타 V가 자동으로 붙습니다.
     reward-items:
       - "NETHERITE_SWORD sharpness:5 fire_aspect:2 sweeping_edge:3 looting:3"
       - "NETHERITE_SPEAR sharpness:5 lunge:3 looting:3 fire_aspect:2"

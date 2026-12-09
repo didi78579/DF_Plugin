@@ -203,6 +203,23 @@ public class DiscordManager {
         saveData();
     }
 
+    /** 카테고리를 바꾸면 전체 공지 채널은 새 카테고리 안에서 다시 고르도록 비웁니다. */
+    public void clearGlobalChannelIfOutside() {
+        String channelId = getGlobalChannelId();
+        String categoryId = getCategoryId();
+        if (channelId.isEmpty() || bot == null) return;
+        async(b -> b.getChannel(channelId), channel -> {
+            String parent = channel.has("parent_id") && !channel.get("parent_id").isJsonNull() ? channel.get("parent_id").getAsString() : "";
+            if (!parent.equals(categoryId)) {
+                data.set("global-channel", null);
+                saveData();
+            }
+        }, error -> {
+            data.set("global-channel", null);
+            saveData();
+        });
+    }
+
     public void setCategory(String id, String name) {
         data.set("clan-category.id", id);
         data.set("clan-category.name", name);
@@ -237,6 +254,16 @@ public class DiscordManager {
 
     private String clanKey(String clanName) {
         return "clan-channels." + clanName.toLowerCase().replace('.', '_');
+    }
+
+    /** 플러그인이 만든 가문 채팅방·통화방인지 */
+    public boolean isClanChannel(String channelId) {
+        ConfigurationSection section = data.getConfigurationSection("clan-channels");
+        if (section == null) return false;
+        for (String key : section.getKeys(false)) {
+            if (channelId.equals(section.getString(key + ".text")) || channelId.equals(section.getString(key + ".voice"))) return true;
+        }
+        return false;
     }
 
     public String getClanTextChannel(String clanName) {
@@ -606,16 +633,16 @@ public class DiscordManager {
             switch (result[0]) {
                 case "notfound" -> {
                     player.sendMessage("§c[디스코드] 디스코드 서버에서 '" + query + "' 계정을 찾을 수 없습니다.");
-                    player.sendMessage("§7  디스코드 사용자명(예: abc123) 또는 숫자로 된 사용자 ID를 입력하세요. 서버에 먼저 들어가 있어야 합니다.");
+                    player.sendMessage("§9[디스코드] §7디스코드 사용자명(예: abc123) 또는 숫자로 된 사용자 ID를 입력하세요. 서버에 먼저 들어가 있어야 합니다.");
                 }
                 case "nodm" -> {
                     player.sendMessage("§c[디스코드] " + result[1] + " 님에게 DM을 보낼 수 없습니다.");
-                    player.sendMessage("§7  디스코드 서버 설정의 '개인정보 보호'에서 다이렉트 메시지를 허용한 뒤 다시 시도하세요.");
+                    player.sendMessage("§9[디스코드] §7디스코드 서버 설정의 '개인정보 보호'에서 다이렉트 메시지를 허용한 뒤 다시 시도하세요.");
                 }
                 default -> {
                     pendingLinks.put(playerId, new PendingLink(result[2], result[1], result[3], System.currentTimeMillis() + 5 * 60_000L));
                     player.sendMessage("§a[디스코드] " + result[1] + " 님에게 인증코드를 DM으로 보냈습니다.");
-                    player.sendMessage("§7  디스코드 DM을 확인하고 §f/df discord code <6자리 코드>§7 를 입력하세요. (5분간 유효)");
+                    player.sendMessage("§9[디스코드] §7디스코드 DM을 확인하고 §f/df discord code <6자리 코드>§7 를 입력하세요. (5분간 유효)");
                 }
             }
         }, error -> player.sendMessage("§c[디스코드] 계정 확인 실패: " + error));
@@ -678,7 +705,7 @@ public class DiscordManager {
 
         Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
         if (clan != null) {
-            player.sendMessage("§7  가문 " + clan.getName() + " 의 디스코드 채널에 곧 들어갈 수 있게 됩니다.");
+            player.sendMessage("§9[디스코드] §7가문 " + clan.getName() + " 의 디스코드 채널에 곧 들어갈 수 있게 됩니다.");
             scheduleClanSync(clan.getName());
         }
     }

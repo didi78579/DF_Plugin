@@ -15,7 +15,7 @@ public class InventoryUtils {
     public static void giveOrDropItems(Player player, ItemStack... items) {
         HashMap<Integer, ItemStack> leftovers = player.getInventory().addItem(items);
         if (!leftovers.isEmpty()) {
-            player.sendMessage(PluginUtils.colorize("&c인벤토리에 공간이 부족하여 일부 아이템을 바닥에 드롭했습니다."));
+            player.sendMessage(PluginUtils.colorize("&e[인벤토리] &f인벤토리에 공간이 부족하여 일부 아이템을 바닥에 드롭했습니다."));
             for (ItemStack leftover : leftovers.values()) {
                 player.getWorld().dropItemNaturally(player.getLocation(), leftover);
             }

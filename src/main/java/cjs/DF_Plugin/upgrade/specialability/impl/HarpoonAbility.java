@@ -12,7 +12,6 @@ import org.bukkit.block.Block;
 import org.bukkit.entity.FallingBlock;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
-import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerToggleSneakEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.metadata.FixedMetadataValue;
@@ -27,6 +26,10 @@ import java.util.concurrent.ConcurrentHashMap;
 public class HarpoonAbility implements ISpecialAbility {
 
     private final Map<UUID, Long> divingPlayers = new ConcurrentHashMap<>();
+    /** 급강하 중 가장 높았던 Y (착지 지점과의 차이로 피해를 계산합니다) */
+    private final Map<UUID, Double> diveTopY = new ConcurrentHashMap<>();
+    /** 착지 직후 잠깐 낙하 피해를 막을 플레이어 → 만료 시각 */
+    private final Map<UUID, Long> fallImmuneUntil = new ConcurrentHashMap<>();
     private final Random random = new Random();
 
     @Override
@@ -139,40 +142,83 @@ public class HarpoonAbility implements ISpecialAbility {
         return true;
     }
 
-    @Override
-    public void onPlayerMove(PlayerMoveEvent event, Player player, ItemStack item) {
-        Long diveStart = divingPlayers.get(player.getUniqueId());
-        if (diveStart == null) return;
+    /*
+     * 착지 판정: 낙하 거리(낙하 피해 수치)가 아니라, 매 틱 실제로 땅에 닿았는지 확인합니다.
+     * 피해 높이 = 급강하 중 가장 높았던 Y - 착지한 Y
+     */
+    private void startDiveTracker(Player player) {
+        UUID uuid = player.getUniqueId();
+        new org.bukkit.scheduler.BukkitRunnable() {
+            @Override
+            public void run() {
+                Long diveStart = divingPlayers.get(uuid);
+                if (diveStart == null || !player.isOnline() || player.isDead()) {
+                    diveTopY.remove(uuid);
+                    cancel();
+                    return;
+                }
+                Location loc = player.getLocation();
+                diveTopY.merge(uuid, loc.getY(), Math::max);
 
-        // 쉬프트나 우클릭을 떼면 급강하를 끊습니다. (발동 직후 0.2초는 손 상태가 바뀌는 중일 수 있어 기다림)
-        boolean holding = player.isSneaking() && player.isHandRaised();
-        if (!holding && !player.isOnGround() && System.currentTimeMillis() - diveStart > 200) {
-            divingPlayers.remove(player.getUniqueId());
-            player.playSound(player.getLocation(), Sound.ENTITY_PHANTOM_FLAP, 0.8f, 1.4f);
-            return;
+                if (isLanded(player)) {
+                    double height = diveTopY.getOrDefault(uuid, loc.getY()) - loc.getY();
+                    divingPlayers.remove(uuid);
+                    diveTopY.remove(uuid);
+                    player.setFallDistance(0);
+                    fallImmuneUntil.put(uuid, System.currentTimeMillis() + 1000);
+                    if (height > 3) handleImpact(player, (float) height);
+                    cancel();
+                    return;
+                }
+
+                // 쉬프트나 우클릭을 떼면 급강하를 끊습니다. (발동 직후 0.2초는 손 상태가 바뀌는 중일 수 있어 기다림)
+                boolean holding = player.isSneaking() && player.isHandRaised();
+                if (!holding && System.currentTimeMillis() - diveStart > 200) {
+                    divingPlayers.remove(uuid);
+                    diveTopY.remove(uuid);
+                    player.playSound(loc, Sound.ENTITY_PHANTOM_FLAP, 0.8f, 1.4f);
+                    cancel();
+                    return;
+                }
+
+                // 누르고 있는 동안 아래로 계속 내리꽂습니다.
+                Vector velocity = player.getVelocity();
+                if (velocity.getY() > -2.5) {
+                    player.setVelocity(velocity.setY(-2.5));
+                }
+                renderDiveEffect(player);
+            }
+        }.runTaskTimer(DF_Main.getInstance(), 1L, 1L);
+    }
+
+    /** 발밑(또는 이번 틱에 내려갈 거리 안)에 밟을 수 있는 블록이 있으면 착지로 봅니다. */
+    private boolean isLanded(Player player) {
+        if (player.isOnGround() || player.isInWater() || player.isInLava()) return true;
+        Location loc = player.getLocation();
+        double step = Math.max(0.1, -player.getVelocity().getY());
+        for (double d = 0.05; d <= step + 0.05; d += 0.25) {
+            Block below = loc.clone().subtract(0, d, 0).getBlock();
+            if (!below.isPassable()) return true;
         }
+        return false;
+    }
 
-        if (player.isOnGround()) {
-            float fallDistance = player.getFallDistance();
-            divingPlayers.remove(player.getUniqueId());
-            player.setFallDistance(0);
-
-            if (fallDistance > 3) {
-                handleImpact(player, fallDistance);
-            }
-        } else {
-            // 누르고 있는 동안 아래로 계속 내리꽂습니다.
-            Vector velocity = player.getVelocity();
-            if (velocity.getY() > -2.5) {
-                player.setVelocity(velocity.setY(-2.5));
-            }
-            renderDiveEffect(player);
+    /** 급강하 착지 직후에는 낙하 피해를 받지 않습니다. */
+    @Override
+    public void onEntityDamage(org.bukkit.event.entity.EntityDamageEvent event, Player player, ItemStack item) {
+        if (event.getCause() != org.bukkit.event.entity.EntityDamageEvent.DamageCause.FALL) return;
+        UUID uuid = player.getUniqueId();
+        Long until = fallImmuneUntil.get(uuid);
+        if (divingPlayers.containsKey(uuid) || (until != null && until > System.currentTimeMillis())) {
+            event.setCancelled(true);
         }
     }
 
     public void executeAerialDive(Player player) {
         divingPlayers.put(player.getUniqueId(), System.currentTimeMillis());
+        diveTopY.put(player.getUniqueId(), player.getLocation().getY());
         player.setVelocity(new Vector(0, -2.5, 0));
+        startDiveTracker(player);
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_ENDER_DRAGON_FLAP, 1.5f, 0.5f);
     }
 

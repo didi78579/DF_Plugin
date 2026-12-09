@@ -95,6 +95,8 @@ public class SetSettingsCommand {
             settingsEditor.openUtilitySettings(player);
         } else if (key.startsWith("items.op-enchant.")) {
             settingsEditor.openOpEnchantSettings(player);
+        } else if (key.startsWith("dragon-boss.")) {
+            settingsEditor.openDragonSettings(player);
         } else if (key.startsWith("boss-mob-strength.")) {
             settingsEditor.openBossMobStrengthSettings(player);
         } else if (key.startsWith("discord.")) {

@@ -62,7 +62,7 @@ public class BeaconGUIListener implements Listener {
                 guiManager.openMainMenu(player);
                 startGuiUpdateTask(player);
             } else {
-                player.sendMessage("§c다른 가문의 파일런입니다.");
+                player.sendMessage("§b[파일런] §c다른 가문의 파일런입니다.");
             }
         }
         // 등록되지 않은 일반 신호기인 경우, 아무것도 하지 않아 기본 GUI가 열리도록 둡니다.

@@ -38,8 +38,8 @@ public class PlayerRespawnListener implements Listener {
 
             // 파일런이 없을 때 임시 지점에서 부활하는 경우에만 메시지를 보냅니다.
             Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
-            if (clan != null && gameStartManager.isGameStarted() && clan.getPylonLocations().isEmpty()) {
-                player.sendMessage("§e[부활] §e설치된 파일런이 없어 임시 지점에서 부활합니다.");
+            if (clan != null && gameStartManager.isGameStarted() && !clan.hasMainPylon()) {
+                player.sendMessage("§e[부활] §e주 파일런이 없어 가문 시작 지점에서 부활합니다.");
             }
         }
     }
@@ -57,7 +57,8 @@ public class PlayerRespawnListener implements Listener {
         }
 
         Player player = event.getPlayer();
-        Location customExitLoc = getCustomRespawnLocation(player);
+        // 사망이 아니므로 시작 지점으로는 보내지 않고, 주 파일런이 있을 때만 파일런으로 보냅니다.
+        Location customExitLoc = getPylonReturnLocation(player);
 
         if (customExitLoc != null) {
             event.setTo(customExitLoc);
@@ -74,17 +75,32 @@ public class PlayerRespawnListener implements Listener {
         Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
         if (clan == null) return null;
 
-        // 파일런이 있으면 파일런 주변에서 부활
-        if (!clan.getPylonLocations().isEmpty()) {
+        // 주 파일런이 있으면 파일런 주변에서 부활
+        if (clan.hasMainPylon()) {
             return getSafePylonRespawnLocation(clan);
         }
 
-        // 파일런이 없고, 게임이 시작된 상태라면 임시 시작 지점에서 부활
+        // 주 파일런이 없고 게임이 시작된 상태라면, 게임 시작 때 정해진 랜덤 시작 지점에서 부활 (서버 재시작 후에도 유지)
         if (gameStartManager.isGameStarted()) {
+            // 예전 버전처럼 시작 지점이 저장되지 않은 가문은 이때 새로 정해서 저장합니다.
+            if (clan.getStartLocation() == null) {
+                clan.setStartLocation(gameStartManager.getRandomSafeLocation(org.bukkit.Bukkit.getWorlds().getFirst()));
+                plugin.getClanManager().saveClanData(clan);
+            }
             return clan.getStartLocation();
         }
 
-        return null; // 그 외의 경우(게임 시작 전, 파일런 없음)는 기본 부활 로직 따름
+        return null; // 그 외의 경우(게임 시작 전)는 기본 부활 로직 따름
+    }
+
+    /**
+     * 사망이 아닌 귀환(엔드 탈출, 정찰 귀환 등)용 위치: 주 파일런이 있을 때만 파일런 주변, 없으면 null.
+     * 시작 지점으로는 보내지 않습니다.
+     */
+    public Location getPylonReturnLocation(Player player) {
+        Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
+        if (clan == null || !clan.hasMainPylon()) return null;
+        return getSafePylonRespawnLocation(clan);
     }
 
     private Location getSafePylonRespawnLocation(Clan clan) {

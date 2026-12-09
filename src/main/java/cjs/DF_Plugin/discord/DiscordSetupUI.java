@@ -60,7 +60,7 @@ public class DiscordSetupUI implements Listener {
             case "token" -> {
                 pendingToken.put(player.getUniqueId(), System.currentTimeMillis() + CAPTURE_TIMEOUT_MILLIS);
                 player.sendMessage("§9[디스코드] §f디스코드 §b봇 토큰§f을 채팅창에 붙여넣으세요.");
-                player.sendMessage("§7  (60초 안에 입력, 취소하려면 '취소'. 입력한 토큰은 다른 사람과 콘솔에 보이지 않습니다.)");
+                player.sendMessage("§9[디스코드] §7(60초 안에 입력, 취소하려면 '취소'. 입력한 토큰은 다른 사람과 콘솔에 보이지 않습니다.)");
                 player.sendMessage(botHowTo());
             }
             case "disconnect" -> {
@@ -77,7 +77,8 @@ public class DiscordSetupUI implements Listener {
             case "channels" -> listChannels(player, DiscordBot.TYPE_TEXT);
             case "channel" -> {
                 if (args.length < 2) return;
-                selectChannel(player, args[1], DiscordBot.TYPE_TEXT);
+                if (args[1].equalsIgnoreCase("new")) createGlobalChannel(player);
+                else selectChannel(player, args[1], DiscordBot.TYPE_TEXT);
             }
             case "categories" -> listChannels(player, DiscordBot.TYPE_CATEGORY);
             case "category" -> {
@@ -111,8 +112,8 @@ public class DiscordSetupUI implements Listener {
                 if (args[0].length() >= 50 && args[0].chars().filter(c -> c == '.').count() == 2) {
                     // 봇 토큰을 명령어로 입력한 경우: 명령어는 서버 로그에 남으므로 쓰지 않습니다.
                     player.sendMessage("§c[디스코드] 봇 토큰을 명령어로 입력하면 서버 로그에 그대로 남습니다!");
-                    player.sendMessage("§c  보안을 위해 개발자 포털에서 토큰을 다시 발급(Reset Token)한 뒤,");
-                    player.sendMessage("§c  [봇 토큰 입력]을 누르고 '채팅창'에 붙여넣어 주세요.");
+                    player.sendMessage("§9[디스코드] §c보안을 위해 개발자 포털에서 토큰을 다시 발급(Reset Token)한 뒤,");
+                    player.sendMessage("§9[디스코드] §c[봇 토큰 입력]을 누르고 '채팅창'에 붙여넣어 주세요.");
                     return;
                 }
                 openAdminPanel(player);
@@ -127,7 +128,7 @@ public class DiscordSetupUI implements Listener {
     public void handlePlayer(Player player, String[] args) {
         if (args.length == 0) {
             String linked = discord.getLinkedDiscordName(player.getUniqueId());
-            player.sendMessage("§9========== §f[디스코드 연동] §9==========");
+            player.sendMessage(cjs.DF_Plugin.util.ChatPanel.header("§9", "디스코드 연동"));
             if (linked != null) {
                 player.sendMessage("§f  연동된 계정: §b" + linked);
                 player.sendMessage(Component.text("  ").append(button("§c[연동 해제]", "/df discord unlink", "§7디스코드 계정 연동을 해제합니다.")));
@@ -139,7 +140,7 @@ public class DiscordSetupUI implements Listener {
             }
             player.sendMessage("§7  연동하면 가문 전용 디스코드 채팅방·통화방에 자동으로 들어갈 수 있습니다.");
             player.sendMessage("§7  /df discord link <디스코드 사용자명>  →  DM으로 받은 코드  →  /df discord code <코드>");
-            player.sendMessage("§9===================================");
+            player.sendMessage(cjs.DF_Plugin.util.ChatPanel.footer("§9", "디스코드 연동"));
             return;
         }
         switch (args[0].toLowerCase()) {
@@ -283,14 +284,27 @@ public class DiscordSetupUI implements Listener {
             player.sendMessage("§c[디스코드] 서버를 먼저 선택하세요.");
             return;
         }
+        if (type == DiscordBot.TYPE_TEXT && discord.getCategoryId().isEmpty()) {
+            player.sendMessage("§c[디스코드] 카테고리를 먼저 선택하세요.");
+            return;
+        }
         String guildId = discord.getGuildId();
+        String categoryId = discord.getCategoryId();
         discord.async(b -> b.getChannels(guildId), channels -> {
             boolean category = type == DiscordBot.TYPE_CATEGORY;
-            player.sendMessage("§9[디스코드] §f" + (category ? "가문 채널을 만들 카테고리" : "전체 공지 채널") + "를 선택하세요:");
+            player.sendMessage("§9[디스코드] §f" + (category ? "카테고리" : "카테고리 안의 전체 공지 채널") + "를 선택하세요:");
             List<JsonObject> list = new ArrayList<>();
             for (JsonElement el : channels) {
                 JsonObject c = el.getAsJsonObject();
-                if (c.get("type").getAsInt() == type) list.add(c);
+                if (c.get("type").getAsInt() != type) continue;
+                // 전체 공지 채널은 선택한 카테고리 안의 채널만 고를 수 있습니다.
+                if (!category) {
+                    String parent = c.has("parent_id") && !c.get("parent_id").isJsonNull() ? c.get("parent_id").getAsString() : "";
+                    if (!parent.equals(categoryId)) continue;
+                    // 가문 채널은 공지 채널 후보에서 뺍니다.
+                    if (discord.isClanChannel(c.get("id").getAsString())) continue;
+                }
+                list.add(c);
             }
             list.sort((a, c) -> Integer.compare(a.get("position").getAsInt(), c.get("position").getAsInt()));
             String currentId = category ? discord.getCategoryId() : discord.getGlobalChannelId();
@@ -303,8 +317,9 @@ public class DiscordSetupUI implements Listener {
             if (category) {
                 player.sendMessage(Component.text("  ").append(button("§a[+ '다크포레스트 가문' 카테고리 새로 만들기]",
                         "/df admin discord category new", "§7새 카테고리를 만들어 선택합니다.")));
-            } else if (list.isEmpty()) {
-                player.sendMessage("§7  텍스트 채널이 없습니다. 디스코드에서 공지 채널을 먼저 만드세요.");
+            } else {
+                player.sendMessage(Component.text("  ").append(button("§a[+ '닼포-전체공지' 채널 새로 만들기]",
+                        "/df admin discord channel new", "§7카테고리 안에 전체 공지 채널을 만들어 선택합니다.")));
             }
         }, error -> player.sendMessage("§c[디스코드] 채널 목록을 불러오지 못했습니다: " + error));
     }
@@ -316,9 +331,18 @@ public class DiscordSetupUI implements Listener {
                 return;
             }
             String name = channel.get("name").getAsString();
+            if (type == DiscordBot.TYPE_TEXT) {
+                String parent = channel.has("parent_id") && !channel.get("parent_id").isJsonNull() ? channel.get("parent_id").getAsString() : "";
+                if (!parent.equals(discord.getCategoryId())) {
+                    player.sendMessage("§c[디스코드] 선택한 카테고리 안의 채널만 고를 수 있습니다.");
+                    return;
+                }
+            }
             if (type == DiscordBot.TYPE_CATEGORY) {
                 discord.setCategory(channelId, name);
-                player.sendMessage("§a[디스코드] 가문 카테고리를 '" + name + "' 로 정했습니다. 가문 채널을 만듭니다...");
+                if (!discord.getCategoryId().isEmpty()) discord.clearGlobalChannelIfOutside();
+                player.sendMessage("§a[디스코드] 카테고리를 '" + name + "' 로 정했습니다. 가문 채널을 만듭니다...");
+                player.sendMessage("§9[디스코드] §f다음으로 이 카테고리 안에서 전체 공지 채널을 고르세요.");
                 discord.syncAllClans(player::sendMessage);
             } else {
                 discord.setGlobalChannel(channelId, name);
@@ -326,6 +350,40 @@ public class DiscordSetupUI implements Listener {
             }
             openAdminPanel(player);
         }, error -> player.sendMessage("§c[디스코드] " + error));
+    }
+
+    /** 카테고리 안에 전체 공지 채널을 만듭니다. (일반 사람은 글을 쓸 수 없는 공지 전용) */
+    private void createGlobalChannel(Player player) {
+        if (discord.getCategoryId().isEmpty()) {
+            player.sendMessage("§c[디스코드] 카테고리를 먼저 선택하세요.");
+            return;
+        }
+        String guildId = discord.getGuildId();
+        String categoryId = discord.getCategoryId();
+        String botId = discord.getBotId();
+        discord.async(b -> {
+            JsonArray overwrites = new JsonArray();
+            JsonObject everyone = new JsonObject();
+            everyone.addProperty("id", guildId);
+            everyone.addProperty("type", 0);
+            everyone.addProperty("allow", "0");
+            everyone.addProperty("deny", Long.toString(DiscordBot.PERM_SEND_MESSAGES));
+            overwrites.add(everyone);
+            if (!botId.isEmpty()) {
+                JsonObject self = new JsonObject();
+                self.addProperty("id", botId);
+                self.addProperty("type", 1);
+                self.addProperty("allow", Long.toString(DiscordBot.PERM_VIEW_CHANNEL | DiscordBot.PERM_SEND_MESSAGES));
+                self.addProperty("deny", "0");
+                overwrites.add(self);
+            }
+            return b.createChannel(guildId, "닼포-전체공지", DiscordBot.TYPE_TEXT, categoryId, overwrites);
+        }, channel -> {
+            discord.setGlobalChannel(channel.get("id").getAsString(), channel.get("name").getAsString());
+            player.sendMessage("§a[디스코드] 전체 공지 채널 '#" + channel.get("name").getAsString() + "' 을(를) 만들었습니다.");
+            discord.syncAllClans(player::sendMessage); // 연동된 사람들에게 보기 권한
+            openAdminPanel(player);
+        }, error -> player.sendMessage("§c[디스코드] 채널을 만들지 못했습니다: " + error));
     }
 
     private void createCategory(Player player) {
@@ -336,6 +394,7 @@ public class DiscordSetupUI implements Listener {
         String guildId = discord.getGuildId();
         discord.async(b -> b.createChannel(guildId, "다크포레스트 가문", DiscordBot.TYPE_CATEGORY, null, null), channel -> {
             discord.setCategory(channel.get("id").getAsString(), channel.get("name").getAsString());
+            if (!discord.getCategoryId().isEmpty()) discord.clearGlobalChannelIfOutside();
             player.sendMessage("§a[디스코드] '다크포레스트 가문' 카테고리를 만들었습니다. 가문 채널을 만듭니다...");
             discord.syncAllClans(player::sendMessage);
             openAdminPanel(player);
@@ -347,7 +406,7 @@ public class DiscordSetupUI implements Listener {
     // ------------------------------------------------------------------
 
     public void openAdminPanel(Player player) {
-        player.sendMessage("§9========== §f[디스코드 연동] §9==========");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.header("§9", "디스코드 연동"));
 
         // 1. 봇
         if (discord.hasBot()) {
@@ -376,30 +435,31 @@ public class DiscordSetupUI implements Listener {
         }
 
         boolean guildReady = discord.isGuildReady();
-        // 3. 전체 공지 채널
+        boolean categoryReady = guildReady && !discord.getCategoryId().isEmpty();
+        // 3. 카테고리 (가문 채팅방·통화방과 전체 공지 채널이 모두 이 안에 들어갑니다)
         if (!guildReady) {
-            player.sendMessage("§83. 전체 공지 채널: 서버를 먼저 선택하세요");
-        } else if (discord.getGlobalChannelId().isEmpty()) {
-            player.sendMessage(LEGACY.deserialize("§f3. 전체 공지 채널: §c● 미선택 ")
-                    .append(button("§a[채널 선택]", "/df admin discord channels", "§7공지를 보낼 채널을 고릅니다.\n§7계정을 연동하면 봇이 이 채널 보기 권한을 자동으로 줍니다.")));
+            player.sendMessage("§83. 카테고리: 서버를 먼저 선택하세요");
+        } else if (!categoryReady) {
+            player.sendMessage(LEGACY.deserialize("§f3. 카테고리: §c● 미선택 ")
+                    .append(button("§a[카테고리 선택]", "/df admin discord categories", "§7전체 공지 채널과 가문 채팅방·통화방이 들어갈 카테고리를 고릅니다.")));
         } else {
-            player.sendMessage(LEGACY.deserialize("§f3. 전체 공지 채널: §a● #" + discord.getGlobalChannelName() + " ")
-                    .append(button("§e[변경]", "/df admin discord channels", "§7다른 채널을 고릅니다."))
-                    .append(Component.text(" "))
-                    .append(button("§b[테스트]", "/df admin discord test", "§7테스트 메시지를 보냅니다.")));
-        }
-
-        // 4. 가문 카테고리
-        if (!guildReady) {
-            player.sendMessage("§84. 가문 채널 카테고리: 서버를 먼저 선택하세요");
-        } else if (discord.getCategoryId().isEmpty()) {
-            player.sendMessage(LEGACY.deserialize("§f4. 가문 채널 카테고리: §c● 미선택 ")
-                    .append(button("§a[카테고리 선택]", "/df admin discord categories", "§7가문 전용 채팅방·통화방이 만들어질 카테고리를 고릅니다.")));
-        } else {
-            player.sendMessage(LEGACY.deserialize("§f4. 가문 채널 카테고리: §a● 📁 " + discord.getCategoryName() + " ")
+            player.sendMessage(LEGACY.deserialize("§f3. 카테고리: §a● 📁 " + discord.getCategoryName() + " ")
                     .append(button("§e[변경]", "/df admin discord categories", "§7다른 카테고리를 고릅니다."))
                     .append(Component.text(" "))
                     .append(button("§b[가문 채널 동기화]", "/df admin discord sync", "§7모든 가문의 채널을 만들고 권한을 다시 맞춥니다.")));
+        }
+
+        // 4. 전체 공지 채널 (카테고리 안의 채널)
+        if (!categoryReady) {
+            player.sendMessage("§84. 전체 공지 채널: 카테고리를 먼저 선택하세요");
+        } else if (discord.getGlobalChannelId().isEmpty()) {
+            player.sendMessage(LEGACY.deserialize("§f4. 전체 공지 채널: §c● 미선택 ")
+                    .append(button("§a[채널 선택]", "/df admin discord channels", "§7카테고리 안에서 공지를 보낼 채널을 고르거나 새로 만듭니다.\n§7계정을 연동하면 봇이 이 채널 보기 권한을 자동으로 줍니다.")));
+        } else {
+            player.sendMessage(LEGACY.deserialize("§f4. 전체 공지 채널: §a● #" + discord.getGlobalChannelName() + " ")
+                    .append(button("§e[변경]", "/df admin discord channels", "§7다른 채널을 고릅니다."))
+                    .append(Component.text(" "))
+                    .append(button("§b[테스트]", "/df admin discord test", "§7테스트 메시지를 보냅니다.")));
         }
 
         player.sendMessage("§7   연동된 플레이어: §f" + discord.getLinkedCount() + "명 §7(플레이어는 /df discord 로 연동)");
@@ -420,7 +480,7 @@ public class DiscordSetupUI implements Listener {
                 .append(toggle("팀원 부활", "discord.team-alerts.member-revive")).append(Component.text(" "))
                 .append(toggle("파일런 회수", "discord.team-alerts.pylon-retrieval")).append(Component.text(" "))
                 .append(toggle("파일런 설치", "discord.team-alerts.pylon-install")));
-        player.sendMessage("§9===================================");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.footer("§9", "디스코드 연동"));
     }
 
     private Component toggle(String name, String key) {

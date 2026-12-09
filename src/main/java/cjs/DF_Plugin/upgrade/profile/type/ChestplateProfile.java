@@ -69,11 +69,10 @@ public class ChestplateProfile implements IUpgradeableProfile {
             return Collections.emptyList();
         }
         List<String> lore = new ArrayList<>();
-        // [수정] 10강부터 기본 스탯 +10을 표시합니다.
-        if (level >= 10) {
-            lore.add("§b추가 체력: +10");
-            lore.add("§b일반 피해 감소: +10%");
-        }
+        // 강화 1단계마다 체력 +1·일반 피해 감소 +1% (10강: +10 / +10%)
+        int shown = Math.min(level, 10);
+        lore.add("§b추가 체력: +" + shown);
+        lore.add("§b일반 피해 감소: +" + level + "%");
 
         // [수정] 악마의 영혼으로 추가된 보너스 스탯을 별도로 표시합니다.
         if (item.hasItemMeta()) {

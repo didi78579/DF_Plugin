@@ -9,7 +9,7 @@ import org.bukkit.entity.Player;
 public class ItemNameUIManager {
 
     public void openNameChangeUI(Player player, ItemNameManager.NameChangeSession session) {
-        player.sendMessage("§e======== §f[아이템 이름 변경] §e========");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.header("§e", "아이템 이름 변경"));
 
         // 아이템 이름 설정
         TextComponent nameLine = new TextComponent("  §f아이템 이름: ");
@@ -50,6 +50,6 @@ public class ItemNameUIManager {
         finalLine.addExtra(resetButton);
         player.spigot().sendMessage(finalLine);
 
-        player.sendMessage("§e=============================");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.footer("§e", "아이템 이름 변경"));
     }
 }

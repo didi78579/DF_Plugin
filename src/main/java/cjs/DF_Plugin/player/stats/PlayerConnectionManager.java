@@ -70,18 +70,11 @@ public class PlayerConnectionManager implements Listener {
                                 player.sendMessage("§c[가문] §c소속 가문의 파일런을 찾을 수 없어 다음 접속 시 다시 시도합니다.");
                             }
                     );
-                } else if (!playerDataManager.hasInitialTeleportDone(player.getUniqueId())) { // 게임 시작 또는 가문 생성 후 첫 접속
-                    // 2. 게임 시작 후 첫 접속이거나, 가문 생성 후 첫 접속인 경우 시작 지점으로 이동합니다.
-                    Location startLoc = playerClan.getStartLocation();
-                    if (startLoc != null) {
-                        player.teleport(startLoc);
-                        player.sendMessage("§a[알림] §a게임이 시작되어 시작 지점으로 이동합니다.");
-                        // 게임 시작 후 첫 접속하는 가문 대표에게 파일런 코어를 지급합니다.
-                        if (playerClan.getLeader().equals(player.getUniqueId())) {
-                            InventoryUtils.giveOrDropItems(player, CustomItemFactory.createMainPylonCore());
-                        }
-                    } else {
-                        player.sendMessage("§c[알림] §c가문의 시작 지점을 찾을 수 없습니다. 관리자에게 문의하세요.");
+                } else if (!playerDataManager.hasInitialTeleportDone(player.getUniqueId())) { // 게임 시작 후 첫 접속
+                    // 시작 지점으로 순간이동은 하지 않습니다. (시작 지점은 주 파일런 없이 사망했을 때만 사용)
+                    // 게임 시작 후 처음 접속한 가문 대표에게만 주 파일런 코어를 지급합니다.
+                    if (playerClan.getLeader().equals(player.getUniqueId())) {
+                        InventoryUtils.giveOrDropItems(player, CustomItemFactory.createMainPylonCore());
                     }
                     playerDataManager.setInitialTeleportDone(player.getUniqueId(), true);
                     // 파일런이 있다면, 아무 행동도 하지 않고 마지막 위치에서 접속합니다.

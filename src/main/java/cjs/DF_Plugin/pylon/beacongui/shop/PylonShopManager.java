@@ -61,9 +61,7 @@ public class PylonShopManager {
                             "",
                             "§f가격: §a" + reconCost + " 레벨"
                     );
-            if (timeSinceLastRecon >= reconCooldownMillis) {
-                reconBuilder.addLoreLine("§a구매 가능!");
-            } else {
+            if (timeSinceLastRecon < reconCooldownMillis) {
                 long remainingMillis = reconCooldownMillis - timeSinceLastRecon;
                 String remainingTime = String.format("%02d시간 %02d분",
                         TimeUnit.MILLISECONDS.toHours(remainingMillis),
@@ -180,7 +178,7 @@ public class PylonShopManager {
     private void handleBuyAuxCore(Player player, int cost) {
         Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
         if (clan == null || !clan.getLeader().equals(player.getUniqueId())) {
-            player.sendMessage("§c보조 파일런 코어는 가문 대표만 구매할 수 있습니다.");
+            player.sendMessage("§a[상점] §c보조 파일런 코어는 가문 대표만 구매할 수 있습니다.");
             player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
             return;
         }
@@ -192,7 +190,7 @@ public class PylonShopManager {
     private void handleBuyRecon(Player player, int cost) {
         Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
         if (clan == null || !clan.getLeader().equals(player.getUniqueId())) {
-            player.sendMessage("§c가문 대표만 정찰용 폭죽을 구매할 수 있습니다.");
+            player.sendMessage("§a[상점] §c가문 대표만 정찰용 폭죽을 구매할 수 있습니다.");
             return;
         }
 
@@ -203,17 +201,12 @@ public class PylonShopManager {
         }
 
         if (player.getLevel() < cost) {
-            player.sendMessage("§c레벨이 부족합니다. (필요: " + cost + ")");
+            // 다른 상점 아이템처럼 레벨이 부족하면 채팅 없이 효과음만 냅니다. (가격은 아이템 설명에 표시)
             player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
             return;
         }
 
-        ItemStack chestplate = player.getInventory().getChestplate();
-        if (chestplate != null && !chestplate.getType().isAir()) {
-            player.sendMessage("§c겉날개를 장착하려면 갑옷 칸을 비워야 합니다.");
-            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
-            return;
-        }
+        // 흉갑을 입고 있어도 됩니다: 정찰 중에는 겉날개로 바꿔 입히고, 착지하면 원래 흉갑을 돌려줍니다. (ReconManager)
 
         player.setLevel(player.getLevel() - cost);
         plugin.getReconManager().activateRecon(player);

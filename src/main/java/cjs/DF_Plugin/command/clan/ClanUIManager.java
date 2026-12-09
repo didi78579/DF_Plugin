@@ -13,7 +13,7 @@ public class ClanUIManager {
      * 가문 생성 UI를 플레이어에게 표시합니다.
      */
     public void openCreationUI(Player player, ClanManager.CreationSession session) {
-        player.sendMessage("§e======== §f[가문 생성] §e========");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.header("§e", "가문 생성"));
 
         // 가문 이름 설정
         TextComponent nameLine = new TextComponent("  §f가문 이름: ");
@@ -46,14 +46,14 @@ public class ClanUIManager {
         createButton.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new ComponentBuilder("§a현재 설정으로 가문을 생성합니다.").create()));
         player.spigot().sendMessage(createButton);
 
-        player.sendMessage("§e=============================");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.footer("§e", "가문 생성"));
     }
 
     /**
      * 가문 삭제 확인 UI (1단계)
      */
     public void openDeletionConfirmation(Player player, String clanName) {
-        player.sendMessage("§e======== §f[가문 삭제 확인] §e========");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.header("§e", "가문 삭제 확인"));
         player.sendMessage("§c[가문] §c정말로 '" + clanName + "' 가문을 삭제하시겠습니까?");
         player.sendMessage("§7[가문] §7이 작업은 되돌릴 수 없습니다.");
         player.sendMessage("");
@@ -68,20 +68,20 @@ public class ClanUIManager {
 
         player.spigot().sendMessage(confirmButton);
         player.spigot().sendMessage(cancelButton);
-        player.sendMessage("§e=============================");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.footer("§e", "가문 삭제 확인"));
     }
 
     /**
      * 가문 삭제 확인 UI (2단계)
      */
     public void openFinalDeletionConfirmation(Player player, String clanName) {
-        player.sendMessage("§e======== §f[가문 삭제] §e========");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.header("§e", "가문 삭제"));
         player.sendMessage("§4§l[가문] §4§l최종 확인: §c'" + clanName + "' 가문의 모든 정보가 영구적으로 사라집니다.");
 
         TextComponent finalDeleteButton = new TextComponent("§4§l[정말로 삭제합니다]");
         finalDeleteButton.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/df clan delete finalconfirm"));
         finalDeleteButton.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new ComponentBuilder("§4모든 것을 이해했으며, 가문을 삭제합니다.").create()));
         player.spigot().sendMessage(finalDeleteButton);
-        player.sendMessage("§e=============================");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.footer("§e", "가문 삭제"));
     }
 }

@@ -101,7 +101,7 @@ public class DFTabCompleter implements TabCompleter {
         if (subArgs.length == 1) {
             suggestions.addAll(Arrays.asList(
                     "gamemode", "settings", "set", "getweapon", "clan",
-                    "register", "controlender", "unban", "game", "getitem", "statview", "rift", "discord"
+                    "register", "controlender", "unban", "game", "getitem", "statview", "rift", "discord", "dummy"
             ));
             return;
         }
@@ -136,7 +136,7 @@ public class DFTabCompleter implements TabCompleter {
 
     private void handleSettingsTabComplete(String[] subArgs, List<String> suggestions) {
         if (subArgs.length == 1) {
-            suggestions.addAll(Arrays.asList("death", "pylon", "worldborder", "utility", "openchant", "bossmobstrength", "discord", "detailsettings", "resetsettings"));
+            suggestions.addAll(Arrays.asList("death", "pylon", "worldborder", "utility", "openchant", "bossmobstrength", "dragon", "discord", "detailsettings", "resetsettings"));
         } else if (subArgs.length == 2) {
             String category = subArgs[0].toLowerCase();
             switch (category) {

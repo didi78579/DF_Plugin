@@ -3,6 +3,7 @@ package cjs.DF_Plugin.events.end;
 import cjs.DF_Plugin.DF_Main;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.entity.EnderDragon;
 import org.bukkit.entity.Player;
@@ -42,7 +43,7 @@ public class EndEventListener implements Listener {
 
             // 기본 이동을 취소하고 수동으로 텔레포트
             event.setCancelled(true);
-            World endWorld = Bukkit.getWorld("world_the_end");
+            World endWorld = Bukkit.getWorld(NamespacedKey.minecraft("the_end"));
 
             // 엔드 월드는 openEnd()에서 미리 생성되어 있어야 합니다.
             if (endWorld == null) {

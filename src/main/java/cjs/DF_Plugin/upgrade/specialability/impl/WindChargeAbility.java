@@ -18,10 +18,20 @@ import org.bukkit.util.Vector;
 public class WindChargeAbility implements ISpecialAbility {
 
     private static final int MAX_CHARGES = 5;
-    private static final double RECHARGE_SECONDS = 2.5; 
+    /** 충전 1개가 회복되는 시간. 회복은 SpecialAbilityManager.handleWindChargePassive 한 곳에서만 처리합니다. */
+    public static final double RECHARGE_SECONDS = 3.0;
 
     public WindChargeAbility() {
-        startChargeRechargeTask();
+    }
+
+    /**
+     * 충전을 쓴 직후 회복 대기를 시작합니다.
+     * (예전에는 가득 찬 상태에서 쓰면 대기가 없어 바로 다시 채워져, 써도 줄지 않는 것처럼 보였습니다.)
+     */
+    private void startRechargeDelay(Player player, SpecialAbilityManager manager) {
+        if (!manager.isOnCooldown(player, this)) {
+            manager.setCooldown(player, this, RECHARGE_SECONDS);
+        }
     }
 
     @Override
@@ -66,6 +76,7 @@ public class WindChargeAbility implements ISpecialAbility {
             SpecialAbilityManager manager = DF_Main.getInstance().getSpecialAbilityManager();
             // 첫 번째 돌풍구를 발사하기 위해 충전량을 소모합니다.
             if (manager.tryUseCharge(player, this)) {
+                startRechargeDelay(player, manager);
                 player.launchProjectile(WindCharge.class, player.getLocation().getDirection().multiply(2.5));
                 player.getWorld().playSound(player.getLocation(), Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1.0f, 1.2f);
             }
@@ -78,6 +89,7 @@ public class WindChargeAbility implements ISpecialAbility {
         if (event.isSneaking() && !player.isOnGround()) {
             SpecialAbilityManager manager = DF_Main.getInstance().getSpecialAbilityManager();
             if (manager.tryUseCharge(player, this)) {
+                startRechargeDelay(player, manager);
                 Vector direction = player.getLocation().getDirection().setY(0).normalize().multiply(0.8); // 대시 거리 0.8로 변경
                 player.setVelocity(direction);
                 player.getWorld().playSound(player.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_1, 1.0f, 1.5f);
@@ -101,25 +113,4 @@ public class WindChargeAbility implements ISpecialAbility {
         }
     }
 
-    private void startChargeRechargeTask() {
-        new BukkitRunnable() {
-            @Override
-            public void run() {
-                SpecialAbilityManager manager = DF_Main.getInstance().getSpecialAbilityManager();
-                for (Player player : DF_Main.getInstance().getServer().getOnlinePlayers()) {
-                    SpecialAbilityManager.ChargeInfo chargeInfo = manager.getChargeInfo(player, WindChargeAbility.this);
-                    int currentCharges = (chargeInfo != null) ? chargeInfo.current() : MAX_CHARGES;
-
-                    if (currentCharges < MAX_CHARGES) {
-                        // 쿨다운이 없는 경우에만 충전 시도
-                        if (!manager.isOnCooldown(player, WindChargeAbility.this)) {
-                            manager.setChargeInfo(player, WindChargeAbility.this, currentCharges + 1, MAX_CHARGES);
-                            // 다음 충전을 위해 쿨다운 설정
-                            manager.setCooldown(player, WindChargeAbility.this, RECHARGE_SECONDS);
-                        }
-                    }
-                }
-            }
-        }.runTaskTimer(DF_Main.getInstance(), 0L, 20L); // 1초마다 실행
-    }
 }

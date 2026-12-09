@@ -72,6 +72,10 @@ public class VampirismAbility implements ISpecialAbility {
                     // 대상이 다른 요인으로 이미 죽지 않았는지 확인합니다.
                     if (target.isDead() || !target.isValid()) return;
 
+                    if (DF_Main.getInstance().getTrainingDummyManager().applyDirectDamage(target, additionalDamage)) {
+                        return;
+                    }
+
                     target.setHealth(Math.max(0, target.getHealth() - additionalDamage));
                     // 고정 피해에 대한 시각적 피드백을 위해 피격 효과를 수동으로 재생합니다. (Deprecated된 EntityEffect.HURT 대신 Paper API의 playHurtAnimation 사용)
                     target.playHurtAnimation(target.getLocation().getYaw());

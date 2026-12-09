@@ -377,12 +377,18 @@ public class RecruitGuiManager implements Listener {
         final StatsManager statsManager = plugin.getStatsManager();
         final cjs.DF_Plugin.pylon.clan.ClanManager clanManager = plugin.getClanManager();
 
+        // 디스코드 연동자만 모집 (봇이 디스코드 서버에 연결돼 있을 때만 적용. 연동 기능을 안 쓰면 모두 후보)
+        cjs.DF_Plugin.discord.DiscordManager discord = plugin.getDiscordManager();
+        final boolean requireDiscord = discord != null && discord.isGuildReady()
+                && plugin.getGameConfigManager().getConfig().getBoolean("pylon.recruitment.require-discord-link", true);
+
         List<UUID> allPlayers = plugin.getPlayerConnectionManager().getAllPlayerUUIDs();
         List<UUID> recruitable = new ArrayList<>();
 
         for (UUID uuid : allPlayers) {
             if (uuid.equals(recruiter.getUniqueId())) continue; // 자기 자신 제외
             if (clanManager.getClanByPlayer(uuid) != null) continue; // 클랜 있는 플레이어 제외
+            if (requireDiscord && discord.getLinkedDiscordId(uuid) == null) continue; // 디스코드 미연동자 제외
 
             // 스탯이 기본값(미평가)인지 확인
             boolean isDefault = statsManager.getPlayerStats(uuid).isDefault();

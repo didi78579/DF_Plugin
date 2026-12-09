@@ -323,7 +323,8 @@ public class ReconManager implements Listener {
         if (player == null || !player.isOnline()) return;
 
         // 1. 안전한 위치로 텔레포트
-        Location safeLocation = plugin.getPlayerRespawnListener().getCustomRespawnLocation(player);
+        // 사망이 아니므로 시작 지점으로는 보내지 않습니다. (주 파일런이 없으면 안전한 곳으로)
+        Location safeLocation = plugin.getPlayerRespawnListener().getPylonReturnLocation(player);
         if (safeLocation != null) {
             player.teleport(safeLocation);
         } else {

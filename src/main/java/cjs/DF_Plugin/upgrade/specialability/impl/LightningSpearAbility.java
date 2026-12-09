@@ -154,6 +154,7 @@ public class LightningSpearAbility implements ISpecialAbility {
         // 적을 바로 앞에 두고 좌클릭하면 바닐라는 근접 공격으로 처리해 삼지창이 발사되지 않습니다.
         // 뇌창 모드에서는 근접 공격 대신 삼지창을 발사합니다.
         if (event.getDamager().equals(player)
+                && !player.hasMetadata("df_skill_damage")
                 && (event.getCause() == org.bukkit.event.entity.EntityDamageEvent.DamageCause.ENTITY_ATTACK
                 || event.getCause() == org.bukkit.event.entity.EntityDamageEvent.DamageCause.ENTITY_SWEEP_ATTACK)) {
             event.setCancelled(true);
@@ -202,7 +203,7 @@ public class LightningSpearAbility implements ISpecialAbility {
 
         if (isSpecialProjectile) {
             // [수정] 플레이어의 추가 공격력을 가져와 능력 데미지에 합산합니다.
-            ItemStack weapon = player.getInventory().getItemInMainHand();
+            ItemStack weapon = item;
             double bonusDamageFromStats = 0;
             if (weapon.hasItemMeta()) {
                 bonusDamageFromStats = weapon.getItemMeta().getPersistentDataContainer()
@@ -212,7 +213,9 @@ public class LightningSpearAbility implements ISpecialAbility {
             double extraDamage = DF_Main.getInstance().getGameConfigManager().getConfig().getDouble("upgrade.special-abilities.lightning_spear.details.extra-physical-damage", 10.0);
             // (기본 삼지창 피해 + 추가 물리 피해 + 추가 공격력) × 공격력 계수 (날카로움이 높을수록 강해짐)
             double attackMultiplier = getAttackMultiplier(weapon, bonusDamageFromStats);
-            event.setDamage((event.getDamage() + extraDamage + bonusDamageFromStats) * attackMultiplier);
+            double physicalMultiplier = DF_Main.getInstance().getGameConfigManager().getConfig()
+                    .getDouble("upgrade.special-abilities.lightning_spear.details.physical-damage-multiplier", 0.75);
+            event.setDamage((event.getDamage() + extraDamage + bonusDamageFromStats) * attackMultiplier * physicalMultiplier);
 
             StackKey stackKey = new StackKey(target.getUniqueId(), player.getUniqueId());
             StackInfo oldInfo = embeddedStacks.get(stackKey);
@@ -231,12 +234,24 @@ public class LightningSpearAbility implements ISpecialAbility {
                 embeddedStacks.remove(stackKey);
 
                 double finalDamage = DF_Main.getInstance().getGameConfigManager().getConfig().getDouble("upgrade.special-abilities.lightning_spear.details.lightning-damage", 40.0);
-                // 5스택 번개 피해에도 추가 공격력을 더하고, 공격력 계수를 곱합니다.
-                finalDamage = (finalDamage + bonusDamageFromStats) * attackMultiplier;
-                target.getWorld().strikeLightningEffect(target.getLocation()); // 시각 효과만 있는 번개
-                target.damage(finalDamage, player);
+                double lightningMultiplier = DF_Main.getInstance().getGameConfigManager().getConfig()
+                        .getDouble("upgrade.special-abilities.lightning_spear.details.lightning-damage-multiplier", 0.75);
+                double lightningDamage = (finalDamage + bonusDamageFromStats) * attackMultiplier * lightningMultiplier;
+                DF_Main plugin = DF_Main.getInstance();
+                // 다섯 번째 투사체 피해가 적용된 다음 번개 피해를 별도로 처리합니다.
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    if (!target.isValid() || target.isDead() || target.getWorld() != player.getWorld()) return;
 
-                target.getWorld().playSound(target.getLocation(), Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 0.7f, 1.4f);
+                    target.setNoDamageTicks(0);
+                    target.getWorld().strikeLightningEffect(target.getLocation());
+                    player.setMetadata("df_skill_damage", new FixedMetadataValue(plugin, true));
+                    try {
+                        target.damage(lightningDamage, player);
+                    } finally {
+                        player.removeMetadata("df_skill_damage", plugin);
+                    }
+                    target.getWorld().playSound(target.getLocation(), Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 0.7f, 1.4f);
+                });
             } else {
                 final BukkitTask expiryTask = new BukkitRunnable() {
                     @Override

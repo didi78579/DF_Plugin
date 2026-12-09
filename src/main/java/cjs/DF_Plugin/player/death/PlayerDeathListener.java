@@ -1,11 +1,15 @@
 package cjs.DF_Plugin.player.death;
 
+import cjs.DF_Plugin.DF_Main;
 import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.FireworkEffect;
 import org.bukkit.GameRule;
 import org.bukkit.Location;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Firework;
 import org.bukkit.entity.Player;
@@ -28,25 +32,12 @@ public class PlayerDeathListener implements Listener {
         Player player = event.getEntity();
         Player killer = player.getKiller();
 
-        // --- 사망 메시지 수정 로직 ---
-        if (killer != null && killer.hasMetadata("df_skill_weapon")) {
-            List<MetadataValue> values = killer.getMetadata("df_skill_weapon");
-            if (!values.isEmpty() && values.get(0).value() instanceof ItemStack) {
-                ItemStack skillWeapon = (ItemStack) values.get(0).value();
-
-                // 새로운 사망 메시지 생성
-                Component deathMessage = Component.text()
-                        .append(player.displayName())
-                        .append(Component.text(" was slain by "))
-                        .append(killer.displayName())
-                        .append(Component.text(" using "))
-                        .append(skillWeapon.displayName().hoverEvent(skillWeapon.asHoverEvent()))
-                        .build();
-
-                event.deathMessage(deathMessage);
+        if (killer != null && event.deathMessage() != null) {
+            ItemStack skillWeapon = getSkillWeapon(killer);
+            if (skillWeapon != null) {
+                event.deathMessage(slainMessage(teamName(player.getName()), teamName(killer.getName()), skillWeapon));
             }
         }
-        // --- (수정 끝) ---
 
         // 킬러가 다른 플레이어인 경우 킬 이펙트 생성
         if (killer != null && !killer.equals(player)) {
@@ -86,7 +77,55 @@ public class PlayerDeathListener implements Listener {
         }
     }
 
-    private void spawnKillFirework(Location location) {
+    public static boolean announceAvatarDeath(DF_Main plugin, OfflinePlayer owner, Entity killer, Location location) {
+        Player playerKiller = killer instanceof Player player ? player : null;
+        if (playerKiller != null && !playerKiller.getUniqueId().equals(owner.getUniqueId())) {
+            spawnKillFirework(location);
+        }
+
+        var config = plugin.getGameConfigManager().getConfig();
+        if (config.getBoolean("utility.chat-disabled", true)
+                || (playerKiller != null && !config.getBoolean("utility.kill-log-enabled", true))
+                || !Boolean.TRUE.equals(location.getWorld().getGameRuleValue(org.bukkit.GameRules.SHOW_DEATH_MESSAGES))) {
+            return false;
+        }
+
+        String ownerName = owner.getName() != null ? owner.getName() : "알 수 없는 플레이어";
+        Component victim = teamName(ownerName);
+        if (playerKiller != null) {
+            ItemStack weapon = getSkillWeapon(playerKiller);
+            if (weapon == null) {
+                // 바닐라처럼 이름 붙은 무기로 처치하면 무기 이름을 함께 표시합니다.
+                ItemStack hand = playerKiller.getInventory().getItemInMainHand();
+                if (!hand.getType().isAir() && hand.hasItemMeta() && hand.getItemMeta().hasDisplayName()) weapon = hand;
+            }
+            Bukkit.broadcast(slainMessage(victim, teamName(playerKiller.getName()), weapon));
+        } else {
+            Bukkit.broadcast(Component.translatable("death.attack.mob", victim, killer.name()));
+        }
+        return true;
+    }
+
+    /** 바닐라 킬로그처럼 가문 접두사(스코어보드 팀)를 붙인 이름 */
+    private static Component teamName(String name) {
+        org.bukkit.scoreboard.Team team = Bukkit.getScoreboardManager().getMainScoreboard().getEntryTeam(name);
+        Component text = Component.text(name);
+        if (team == null) return text;
+        return Component.empty().append(team.prefix()).append(text.color(team.hasColor() ? team.color() : null)).append(team.suffix());
+    }
+
+    private static ItemStack getSkillWeapon(Player killer) {
+        List<MetadataValue> values = killer.getMetadata("df_skill_weapon");
+        return !values.isEmpty() && values.getFirst().value() instanceof ItemStack item ? item : null;
+    }
+
+    private static Component slainMessage(Component victim, Component killer, ItemStack weapon) {
+        if (weapon == null) return Component.translatable("death.attack.player", victim, killer);
+        return Component.translatable("death.attack.player.item", victim, killer,
+                weapon.displayName().hoverEvent(weapon.asHoverEvent()));
+    }
+
+    private static void spawnKillFirework(Location location) {
         Firework fw = (Firework) location.getWorld().spawnEntity(location, EntityType.FIREWORK_ROCKET);
         FireworkMeta fwm = fw.getFireworkMeta();
 

@@ -23,7 +23,7 @@ public class SettingsEditor {
      * 메인 설정 카테고리 메뉴를 엽니다.
      */
     public void openMainMenu(Player player) {
-        player.sendMessage("§e======== §f[DarkForest 설정] §e========");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.header("§e", "DarkForest 설정"));
         player.sendMessage("§7수정할 설정 카테고리를 선택하세요.");
 
         String[] colors = {"§a", "§b"}; // Green, Aqua
@@ -41,6 +41,8 @@ public class SettingsEditor {
         colorIndex++;
         sendCategoryButton(player, "보스몹 강화", "bossmobstrength", "§e보스 몬스터의 능력치 배율을 설정합니다.", colors[colorIndex % 2]);
         colorIndex++;
+        sendCategoryButton(player, "엔드 드래곤 보스전", "dragon", "§e엔더 드래곤의 페이즈·패턴을 설정합니다.", colors[colorIndex % 2]);
+        colorIndex++;
         sendCategoryButton(player, "디스코드 연동", "discord", "§e전체 공지·가문 디스코드 채널을 연결합니다.", colors[colorIndex % 2]);
 
         player.sendMessage(""); // 설정 항목과 구분
@@ -48,17 +50,17 @@ public class SettingsEditor {
         sendCategoryButton(player, "세부 정보", "detailsettings", "§e설정 파일 직접 수정 등 세부 정보를 안내합니다.", "§e");
         sendCategoryButton(player, "§c설정 초기화", "resetsettings", "§c모든 설정을 기본값으로 되돌립니다.", "§c");
 
-        player.sendMessage("§e===================================");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.footer("§e", "DarkForest 설정"));
     }
 
     /**
      * 사망 타이머 설정 UI를 엽니다.
      */
     public void openDeathTimerSettings(Player player) {
-        player.sendMessage("§e======== §f[사망 타이머 설정] §e========");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.header("§e", "사망 타이머 설정"));
         sendBooleanSetting(player, "사망 타이머 활성화", "death-timer.enabled");
         sendTimeSettingInMinutes(player, "부활 대기시간(분)", "death-timer.time", 1);
-        player.sendMessage("§e===================================");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.footer("§e", "사망 타이머 설정"));
         sendBackButton(player);
     }
 
@@ -66,16 +68,17 @@ public class SettingsEditor {
      * 파일런 설정 UI를 엽니다.
      */
     public void openPylonSettings(Player player) {
-        player.sendMessage("§e======== §f[파일런 설정] §e========");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.header("§e", "파일런 설정"));
         sendNumberSetting(player, "파일런 설치 최대 높이 (Y)", "pylon.installation.max-height", 1);
         sendNumberSetting(player, "가문 최대 인원", "pylon.recruitment.max-members", 1);
         sendStringToggleSetting(player, "팀원 모집 방식", "pylon.recruitment.mode", "select", "roulette", "§b선택", "§d룰렛");
         sendBooleanSetting(player, "기본 스탯 플레이어 모집", "pylon.recruitment.include-default-stats-players");
+        sendBooleanSetting(player, "디스코드 연동자만 모집", "pylon.recruitment.require-discord-link");
         sendBooleanSetting(player, "파일런 창고", "pylon.features.storage");
         sendBooleanSetting(player, "귀환 주문서", "pylon.features.return-scroll");
         sendBooleanSetting(player, "보조 코어", "pylon.features.multi-core");
         sendBooleanSetting(player, "클랜 지옥", "pylon.features.clan-nether");
-        player.sendMessage("§e===================================");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.footer("§e", "파일런 설정"));
         sendBackButton(player);
     }
 
@@ -83,11 +86,11 @@ public class SettingsEditor {
      * 월드보더 설정 UI를 엽니다.
      */
     public void openWorldBorderSettings(Player player) {
-        player.sendMessage("§e======== §f[월드 보더 설정] §e========");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.header("§e", "월드 보더 설정"));
         sendNumberSetting(player, "오버월드 크기", "world.border.overworld-size", 1000);
         sendBooleanSetting(player, "엔드 월드보더", "world.border.end-enabled");
         sendNumberSetting(player, "엔드 크기", "world.border.end-size", 500);
-        player.sendMessage("§e===================================");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.footer("§e", "월드 보더 설정"));
         sendBackButton(player);
     }
 
@@ -95,7 +98,7 @@ public class SettingsEditor {
      * 유틸리티 설정 UI를 엽니다.
      */
     public void openUtilitySettings(Player player) {
-        player.sendMessage("§e======== §f[유틸리티 설정] §e========");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.header("§e", "유틸리티 설정"));
         sendBooleanSetting(player, "인벤토리 유지", "world.rules.keep-inventory");
         sendInvertedBooleanSetting(player, "좌표 표시", "world.rules.location-info-disabled");
         sendInvertedBooleanSetting(player, "팬텀 생성", "world.rules.phantom-disabled");
@@ -106,7 +109,7 @@ public class SettingsEditor {
         sendNumberSetting(player, "포션 소지 제한", "world.rules.potion-limit", 1);
         sendInvertedBooleanSetting(player, "전체 채팅 사용", "utility.chat-disabled");
         sendBooleanSetting(player, "차원의 균열 활성화", "events.rift.enabled");
-        player.sendMessage("§e===================================");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.footer("§e", "유틸리티 설정"));
         sendBackButton(player);
     }
 
@@ -114,10 +117,10 @@ public class SettingsEditor {
      * OP 인챈트 설정 UI를 엽니다.
      */
     public void openOpEnchantSettings(Player player) {
-        player.sendMessage("§e======== §f[OP 인챈트 설정] §e========");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.header("§e", "OP 인챈트 설정"));
         sendInvertedBooleanSetting(player, "격파(Breach) 부여", "items.op-enchant.breach-disabled");
         sendInvertedBooleanSetting(player, "가시(Thorns) 부여", "items.op-enchant.thorns-disabled");
-        player.sendMessage("§e===================================");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.footer("§e", "OP 인챈트 설정"));
         sendBackButton(player);
     }
 
@@ -125,10 +128,30 @@ public class SettingsEditor {
      * 보스몹 강화 설정 UI를 엽니다.
      */
     public void openBossMobStrengthSettings(Player player) {
-        player.sendMessage("§e======== §f[보스몹 강화 설정] §e========");
-        sendDecimalSetting(player, "엔더 드래곤 배율", "boss-mob-strength.ender_dragon", 0.5);
-        sendDecimalSetting(player, "위더 배율", "boss-mob-strength.wither", 0.5);
-        player.sendMessage("§e===================================");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.header("§e", "보스몹 강화 설정"));
+        sendDecimalSetting(player, "엔더 드래곤 (받는 피해 1/배율)", "boss-mob-strength.ender_dragon", 0.5);
+        sendDecimalSetting(player, "위더 (받는 피해 1/배율)", "boss-mob-strength.wither", 0.5);
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.footer("§e", "보스몹 강화 설정"));
+        sendBackButton(player);
+    }
+
+    /**
+     * 엔드 드래곤 보스전 설정 UI를 엽니다.
+     */
+    public void openDragonSettings(Player player) {
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.header("§e", "엔드 드래곤 보스전"));
+        sendBooleanSetting(player, "보스전 활성화", "dragon-boss.enabled");
+        sendDecimalSetting(player, "바닐라 공격 피해 배율", "dragon-boss.damage-multiplier", 0.5);
+        sendDecimalSetting(player, "브레스 피해 배율", "dragon-boss.breath-damage-multiplier", 0.5);
+        sendDecimalSetting(player, "패턴 사이 간격(초)", "dragon-boss.pattern-interval-seconds", 1.0);
+        sendBooleanSetting(player, "주기적 착지(퍼치)", "dragon-boss.perch.enabled");
+        sendDecimalSetting(player, "착지 간격(초)", "dragon-boss.perch.interval-seconds", 10.0);
+        sendBooleanSetting(player, "다이브", "dragon-boss.dive.enabled");
+        sendBooleanSetting(player, "연속 다이브", "dragon-boss.multi-dive.enabled");
+        sendBooleanSetting(player, "연속 화염구", "dragon-boss.chain-fireball.enabled");
+        sendBooleanSetting(player, "유성우", "dragon-boss.meteor.enabled");
+        sendBooleanSetting(player, "공허빔", "dragon-boss.void-beam.enabled");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.footer("§e", "엔드 드래곤 보스전"));
         sendBackButton(player);
     }
 
@@ -136,11 +159,13 @@ public class SettingsEditor {
      * 세부 설정 안내 메시지를 표시합니다.
      */
     public void openDetailSettingsInfo(Player player) {
-        player.sendMessage("§e======== §f[세부 설정 정보] §e========");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.header("§e", "세부 설정 정보"));
+        // 각 줄이 위아래 ===== 줄보다 길지 않게 나눠 둡니다.
         player.sendMessage("§7강화 확률, 아이템 능력치 등 세부 설정은");
-        player.sendMessage("§7플러그인 폴더 내의 §econfig.yml§7 파일에서 직접 수정해야 합니다.");
-        player.sendMessage("§7잘못된 수정은 오류를 유발할 수 있으니 주의하세요.");
-        player.sendMessage("§e===================================");
+        player.sendMessage("§7플러그인 폴더의 §econfig.yml§7 파일에서");
+        player.sendMessage("§7직접 수정해야 합니다.");
+        player.sendMessage("§7잘못 고치면 오류가 날 수 있으니 주의하세요.");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.footer("§e", "세부 설정 정보"));
         sendBackButton(player);
     }
 
@@ -148,7 +173,7 @@ public class SettingsEditor {
      * 설정 초기화 확인 메시지를 표시합니다. (1단계)
      */
     public void openInitialResetConfirmation(Player player) {
-        player.sendMessage("§e======== §f[설정 초기화 확인] §e========");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.header("§e", "설정 초기화 확인"));
         player.sendMessage("§c경고! 정말로 모든 설정을 기본값으로 초기화하시겠습니까?");
         player.sendMessage("§c이 작업은 되돌릴 수 없습니다.");
         player.sendMessage("");
@@ -163,21 +188,21 @@ public class SettingsEditor {
 
         player.spigot().sendMessage(confirmButton);
         player.spigot().sendMessage(cancelButton);
-        player.sendMessage("§e===================================");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.footer("§e", "설정 초기화 확인"));
     }
 
     /**
      * 설정 초기화 확인 메시지를 표시합니다. (2단계 - 최종)
      */
     public void openFinalResetConfirmation(Player player) {
-        player.sendMessage("§e======== §f[설정 초기화] §e========");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.header("§e", "설정 초기화"));
         player.sendMessage("§4§l최종 확인: §c'config.yml' 파일이 삭제되고 기본 설정으로 대체됩니다.");
 
         TextComponent finalResetButton = new TextComponent("§4§l[정말로 초기화합니다]");
         finalResetButton.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/df admin settings confirmreset"));
         finalResetButton.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new ComponentBuilder("§4모든 것을 이해했으며, 설정을 초기화합니다.").create()));
         player.spigot().sendMessage(finalResetButton);
-        player.sendMessage("§e===================================");
+        player.sendMessage(cjs.DF_Plugin.util.ChatPanel.footer("§e", "설정 초기화"));
     }
 
     // --- UI 컴포넌트 생성 메소드 ---

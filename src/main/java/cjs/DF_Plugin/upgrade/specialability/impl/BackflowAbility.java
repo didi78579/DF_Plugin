@@ -3,6 +3,7 @@ package cjs.DF_Plugin.upgrade.specialability.impl;
 import cjs.DF_Plugin.DF_Main;
 import cjs.DF_Plugin.upgrade.UpgradeManager;
 import cjs.DF_Plugin.upgrade.specialability.ISpecialAbility;
+import cjs.DF_Plugin.upgrade.specialability.SpecialAbilityListener;
 import cjs.DF_Plugin.upgrade.specialability.SpecialAbilityManager;
 import org.bukkit.*;
 import org.bukkit.block.Biome;
@@ -26,6 +27,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 
 public class BackflowAbility implements ISpecialAbility {
+
+    private static final int MAX_UPWARD_HEIGHT = 200;
+    private static final int DOWNWARD_HEIGHT = 50;
+    private static final int LAYERS_PER_TICK = 5;
 
     private static final Set<Location> activeEffectCenters = ConcurrentHashMap.newKeySet();
     private record BlockBackup(BlockData blockData, ItemStack[] inventoryContents) {}
@@ -203,8 +208,10 @@ public class BackflowAbility implements ISpecialAbility {
     private void startMainEffect(Player player, Location center, double duration, double radius, double normalDamagePerSecond, double healthPercentDamage, double pullStrength) {
         playAmbientSounds(center, duration);
         final Map<Location, Biome> originalBiomes = backupAndChangeBiome(center, radius);
-        final List<Map<Location, BlockBackup>> originalBlockChunks = backupBlocks(center, radius);
-        runEffectAnimationAndLogic(player, center, duration, radius, normalDamagePerSecond, healthPercentDamage, pullStrength, originalBiomes, originalBlockChunks);
+        int durationTicks = (int) Math.ceil(duration * 20.0);
+        int upwardHeight = getUpwardHeight(center, durationTicks);
+        final List<Map<Location, BlockBackup>> originalBlockChunks = backupBlocks(center, radius, upwardHeight);
+        runEffectAnimationAndLogic(player, center, durationTicks, radius, pullStrength, upwardHeight, originalBiomes, originalBlockChunks);
     }
 
     private void playAmbientSounds(Location center, double duration) {
@@ -266,16 +273,19 @@ public class BackflowAbility implements ISpecialAbility {
         return DF_Main.getInstance().getRiftManager().isRiftBlock(loc);
     }
 
-    private List<Map<Location, BlockBackup>> backupBlocks(Location center, double radius) {
+    private int getUpwardHeight(Location center, int durationTicks) {
+        int spaceAbove = center.getWorld().getMaxHeight() - center.getBlockY();
+        return (int) Math.max(0, Math.min(Math.min(MAX_UPWARD_HEIGHT, spaceAbove), (long) durationTicks * LAYERS_PER_TICK));
+    }
+
+    private List<Map<Location, BlockBackup>> backupBlocks(Location center, double radius, int upwardHeight) {
         final List<Map<Location, BlockBackup>> originalBlockChunks = new ArrayList<>();
         final int radiusInt = (int) Math.ceil(radius);
         final int backupRadius = radiusInt + 8;
         final double backupRadiusSq = backupRadius * backupRadius;
-        final int upwardHeight = 200;
-        final int downwardHeight = 50;
         final int CHUNK_HEIGHT = 10;
 
-        for (int y_base = -downwardHeight - 1; y_base <= upwardHeight; y_base += CHUNK_HEIGHT) {
+        for (int y_base = -DOWNWARD_HEIGHT - 1; y_base <= upwardHeight; y_base += CHUNK_HEIGHT) {
             Map<Location, BlockBackup> chunkMap = new HashMap<>();
             for (int y_offset = 0; y_offset < CHUNK_HEIGHT; y_offset++) {
                 int currentYOffset = y_base + y_offset;
@@ -300,19 +310,18 @@ public class BackflowAbility implements ISpecialAbility {
         return originalBlockChunks;
     }
 
-    private void runEffectAnimationAndLogic(Player player, Location center, double duration, double radius, double normalDamagePerSecond, double healthPercentDamage, double pullStrength, Map<Location, Biome> originalBiomes, List<Map<Location, BlockBackup>> originalBlockChunks) {
+    private void runEffectAnimationAndLogic(Player player, Location center, int durationTicks, double radius, double pullStrength, int upwardHeight,
+                                            Map<Location, Biome> originalBiomes, List<Map<Location, BlockBackup>> originalBlockChunks) {
         final double radiusSquared = radius * radius;
         final Map<BlockDisplay, Double> risingBars = new HashMap<>();
         final Set<UUID> hitEntities = new HashSet<>(); // 이미 첫 피해(최대 체력 40%)를 받은 대상
-        final int upwardHeight = 200;
-        final int downwardHeight = 50;
         final int radiusInt = (int) Math.ceil(radius);
+        final double topY = center.getBlockY() + upwardHeight;
 
         new BukkitRunnable() {
             int tickCounter = 0;
             int yOffset = 0;
-            final int maxHeight = Math.max(upwardHeight, downwardHeight);
-            final int layersPerTick = 5;
+            final int maxHeight = Math.max(upwardHeight, DOWNWARD_HEIGHT + 1);
 
             @Override
             public void run() {
@@ -324,18 +333,12 @@ public class BackflowAbility implements ISpecialAbility {
                         iterator.remove();
                         continue;
                     }
-                    Location newLoc = bar.getLocation().add(0, speed, 0);
-                    if (newLoc.getY() > center.getY() + upwardHeight) {
-                        bar.remove();
-                        iterator.remove();
-                    } else {
-                        bar.teleport(newLoc);
-                    }
+                    if (advanceRisingBar(bar, speed, topY)) iterator.remove();
                 }
 
-                if (tickCounter < duration * 20) {
+                if (tickCounter < durationTicks) {
                     if (yOffset < maxHeight) {
-                        for (int i = 0; i < layersPerTick; i++) {
+                        for (int i = 0; i < LAYERS_PER_TICK; i++) {
                             if (yOffset >= maxHeight) break;
                             for (double xOffset = -radius; xOffset <= radius; xOffset++) {
                                 for (double zOffset = -radius; zOffset <= radius; zOffset++) {
@@ -349,7 +352,7 @@ public class BackflowAbility implements ISpecialAbility {
                                             block.setBlockData(bubbleData, false);
                                         }
                                     }
-                                    if (yOffset > 0 && yOffset <= downwardHeight) {
+                                    if (yOffset > 0 && yOffset <= DOWNWARD_HEIGHT) {
                                         Location blockLoc = center.clone().add(xOffset, -yOffset, zOffset);
                                         if (!isRiftBlock(blockLoc)) {
                                             Block block = blockLoc.getBlock();
@@ -371,7 +374,7 @@ public class BackflowAbility implements ISpecialAbility {
                                                 blockLoc.getBlock().setType(Material.AIR, false);
                                             }
                                         }
-                                        if (yOffset > 0 && yOffset <= downwardHeight) {
+                                        if (yOffset > 0 && yOffset <= DOWNWARD_HEIGHT) {
                                             Location blockLoc = center.clone().add(xOffset, -yOffset, zOffset);
                                             if (!isRiftBlock(blockLoc) && blockLoc.getBlock().getType() != Material.AIR) {
                                                 blockLoc.getBlock().setType(Material.AIR, false);
@@ -380,8 +383,8 @@ public class BackflowAbility implements ISpecialAbility {
                                     }
                                 }
                             }
-                            if (yOffset == downwardHeight) {
-                                int airLayerY = -downwardHeight - 1;
+                            if (yOffset == DOWNWARD_HEIGHT) {
+                                int airLayerY = -DOWNWARD_HEIGHT - 1;
                                 for (double xOffsetLayer = -radius; xOffsetLayer <= radius; xOffsetLayer++) {
                                     for (double zOffsetLayer = -radius; zOffsetLayer <= radius; zOffsetLayer++) {
                                         if (xOffsetLayer * xOffsetLayer + zOffsetLayer * zOffsetLayer <= radiusSquared) {
@@ -401,7 +404,7 @@ public class BackflowAbility implements ISpecialAbility {
                         Location pillarBaseLoc = center.clone().add(radius * Math.cos(angle), 0, radius * Math.sin(angle));
                         double pillarSpeed = 2.0 + Math.random() * 1.5;
                         int pillarHeight = 5 + ThreadLocalRandom.current().nextInt(6);
-                        for (int y = 0; y < pillarHeight; y++) {
+                        for (int y = 0; y < Math.min(pillarHeight, upwardHeight); y++) {
                             Location blockLoc = pillarBaseLoc.clone().add(0, y, 0);
                             BlockDisplay newBar = center.getWorld().spawn(blockLoc, BlockDisplay.class, bar -> {
                                 bar.setBlock(getRandomBlockData());
@@ -419,7 +422,7 @@ public class BackflowAbility implements ISpecialAbility {
                         Location pillarBaseLoc = center.clone().add(radius * Math.cos(angle), 0, radius * Math.sin(angle));
                         double pillarSpeed = 3.0 + Math.random() * 2.0;
                         int pillarHeight = 5 + ThreadLocalRandom.current().nextInt(6);
-                        for (int y = 0; y < pillarHeight; y++) {
+                        for (int y = 0; y < Math.min(pillarHeight, upwardHeight); y++) {
                             Location blockLoc = pillarBaseLoc.clone().add(0, y, 0);
                             BlockDisplay newBar = center.getWorld().spawn(blockLoc, BlockDisplay.class, bar -> {
                                 bar.setBlock(getRandomBlockData());
@@ -439,12 +442,12 @@ public class BackflowAbility implements ISpecialAbility {
                     }
 
                     if (tickCounter % 4 == 0) {
-                        // 피해: 처음 휘말릴 때 최대 체력의 40%, 이후 초당 최대 체력의 5% (4틱마다 1%)
+                        // 피해: 처음 휘말릴 때 최대 체력의 60%, 이후 초당 최대 체력의 5% (4틱마다 1%)
                         double firstHitPercent = DF_Main.getInstance().getGameConfigManager().getConfig()
-                                .getDouble("upgrade.special-abilities.backflow.details.first-hit-max-health-percent", 40.0) / 100.0;
+                                .getDouble("upgrade.special-abilities.backflow.details.first-hit-max-health-percent", 60.0) / 100.0;
                         double perSecondPercent = DF_Main.getInstance().getGameConfigManager().getConfig()
                                 .getDouble("upgrade.special-abilities.backflow.details.max-health-percent-per-second", 5.0) / 100.0;
-                        for (Entity entity : center.getWorld().getNearbyEntities(center.clone().add(0, 100, 0), radius, 100, radius)) {
+                        for (Entity entity : center.getWorld().getNearbyEntities(center.clone().add(0, 98, 0), radius, 100, radius)) {
                             if (entity instanceof LivingEntity target && !target.getUniqueId().equals(player.getUniqueId()) && target.isValid() && !target.isDead()) {
                                 Vector direction = center.toVector().subtract(target.getLocation().toVector());
                                 if (direction.lengthSquared() > 1) {
@@ -455,10 +458,21 @@ public class BackflowAbility implements ISpecialAbility {
                                 double damageMultiplier = isBoss ? 0.1 : 1.0;
                                 boolean firstHit = hitEntities.add(target.getUniqueId());
                                 double percent = firstHit ? firstHitPercent : perSecondPercent / 5.0;
+                                if (target instanceof ArmorStand stand && DF_Main.getInstance().getOfflinePlayerManager()
+                                        .applyBackflowDamage(stand, player, percent, firstHit)) {
+                                    continue;
+                                }
                                 var maxHealthAttr = target.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH);
                                 double maxHealth = maxHealthAttr != null ? maxHealthAttr.getValue() : target.getHealth();
                                 double trueDamage = maxHealth * percent * damageMultiplier;
+                                // 고정 피해지만 스킬 피해이므로 대상 플레이어의 바지 스킬 피해 감소를 적용합니다.
+                                if (target instanceof Player victimPlayer) {
+                                    trueDamage *= 1.0 - Math.min(0.8, SpecialAbilityListener.getSkillReduction(victimPlayer));
+                                }
                                 if (trueDamage <= 0) continue;
+                                if (DF_Main.getInstance().getTrainingDummyManager().applyDirectDamage(target, trueDamage)) {
+                                    continue;
+                                }
                                 ItemStack tridentItem = player.getInventory().getItemInMainHand();
                                 player.setMetadata("df_skill_weapon", new FixedMetadataValue(DF_Main.getInstance(), tridentItem.clone()));
                                 try {
@@ -466,6 +480,15 @@ public class BackflowAbility implements ISpecialAbility {
                                         // 방어구를 무시하는 고정 피해
                                         target.setHealth(target.getHealth() - trueDamage);
                                         target.playHurtAnimation(target.getLocation().getYaw());
+                                        if (firstHit) {
+                                            // 첫 타격은 실제로 맞은 것처럼 아파하는 소리·화면 흔들림·입자를 보여 줍니다.
+                                            org.bukkit.Sound hurtSound = target.getHurtSound();
+                                            if (hurtSound != null) {
+                                                target.getWorld().playSound(target.getLocation(), hurtSound, 1.0f, 1.0f);
+                                            }
+                                            target.getWorld().spawnParticle(Particle.DAMAGE_INDICATOR, target.getLocation().add(0, target.getHeight() * 0.7, 0), 8, 0.3, 0.3, 0.3, 0.1);
+                                            target.getWorld().playSound(target.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.0f, 0.8f);
+                                        }
                                     } else {
                                         // 체력이 바닥나면 처치자를 기록하며 마무리합니다.
                                         target.setNoDamageTicks(0);
@@ -479,8 +502,8 @@ public class BackflowAbility implements ISpecialAbility {
                     }
                 }
 
-                if (tickCounter == duration * 20) {
-                    startDestructionAnimation(center, upwardHeight, downwardHeight, originalBiomes, risingBars, originalBlockChunks);
+                if (tickCounter >= durationTicks) {
+                    startDestructionAnimation(center, topY, originalBiomes, risingBars, originalBlockChunks);
                     this.cancel();
                     return;
                 }
@@ -500,7 +523,23 @@ public class BackflowAbility implements ISpecialAbility {
         }.runTaskTimer(DF_Main.getInstance(), 0L, 1L);
     }
 
-    private void startDestructionAnimation(Location center, int upwardHeight, int downwardHeight, Map<Location, Biome> originalBiomes, Map<BlockDisplay, Double> risingBars, List<Map<Location, BlockBackup>> originalBlockChunks) {
+    private boolean advanceRisingBar(BlockDisplay bar, double speed, double topY) {
+        Location location = bar.getLocation();
+        double nextY = Math.min(topY, location.getY() + speed);
+        location.setY(nextY);
+        if (!bar.teleport(location)) {
+            bar.remove();
+            return true;
+        }
+        if (nextY < topY) return false;
+
+        // 클라이언트가 마지막 이동을 보간할 때까지 꼭대기에 표시합니다.
+        Bukkit.getScheduler().runTaskLater(DF_Main.getInstance(), bar::remove, bar.getTeleportDuration() + 1L);
+        return true;
+    }
+
+    private void startDestructionAnimation(Location center, double topY, Map<Location, Biome> originalBiomes,
+                                           Map<BlockDisplay, Double> risingBars, List<Map<Location, BlockBackup>> originalBlockChunks) {
         new BukkitRunnable() {
             final int DESTRUCTION_DURATION_TICKS = originalBlockChunks.size() + 5;
             int chunkIndex = 0;
@@ -548,22 +587,15 @@ public class BackflowAbility implements ISpecialAbility {
                         iterator.remove();
                         continue;
                     }
-                    double remainingHeight = (center.getY() + upwardHeight) - bar.getLocation().getY();
-                    double remainingTicks = Math.max(1, DESTRUCTION_DURATION_TICKS - tickCounter);
-                    double requiredSpeed = remainingHeight / remainingTicks;
-                    double currentSpeed = Math.max(originalSpeed, requiredSpeed);
-                    Location newLoc = bar.getLocation().add(0, currentSpeed, 0);
-                    if (newLoc.getY() >= center.getY() + upwardHeight || tickCounter >= DESTRUCTION_DURATION_TICKS) {
-                        bar.remove();
-                        iterator.remove();
-                    } else {
-                        bar.teleport(newLoc);
-                    }
+                    double remainingHeight = topY - bar.getLocation().getY();
+                    int remainingTicks = Math.max(1, DESTRUCTION_DURATION_TICKS - tickCounter);
+                    double speed = Math.max(originalSpeed, remainingHeight / remainingTicks);
+                    if (advanceRisingBar(bar, speed, topY)) iterator.remove();
                 }
 
                 if (!destructionFinished) {
                     if (tickCounter % 4 == 0) {
-                        int yOffset = -downwardHeight + (chunkIndex * 10);
+                        int yOffset = -DOWNWARD_HEIGHT + (chunkIndex * 10);
                         Location soundLoc = center.clone().add(0, yOffset, 0);
                         center.getWorld().playSound(soundLoc, Sound.ENTITY_GENERIC_BURN, 2.0f, 0.8f);
                     }

@@ -115,6 +115,11 @@ public class ActionBarManager {
                     if (isHoldingMace(player) || info.current() < info.max()) {
                         otherParts.add(formatCharges(info));
                     }
+                } else if ("grappling_hook".equals(key)) {
+                    // 그래플링 훅: 10강 곡괭이를 들고 있거나, 아직 다 회복되지 않았을 때만 표시 (창 기력처럼)
+                    if (isHoldingTenStarPickaxe(player) || info.current() < info.max()) {
+                        otherParts.add(formatCharges(info));
+                    }
                 } else if (info.visible()) { // 다른 능력들은 기존 로직 따름
                     otherParts.add(formatCharges(info));
                 }
@@ -210,6 +215,16 @@ public class ActionBarManager {
         ItemStack offHand = player.getInventory().getItemInOffHand();
         if (upgradeManager.isSpear(offHand)) return true;
 
+        return false;
+    }
+
+    private boolean isHoldingTenStarPickaxe(Player player) {
+        for (ItemStack item : new ItemStack[]{player.getInventory().getItemInMainHand(), player.getInventory().getItemInOffHand()}) {
+            if (item != null && item.getType().name().endsWith("_PICKAXE")
+                    && cjs.DF_Plugin.DF_Main.getInstance().getUpgradeManager().getUpgradeLevel(item) >= cjs.DF_Plugin.upgrade.UpgradeManager.MAX_UPGRADE_LEVEL) {
+                return true;
+            }
+        }
         return false;
     }
 

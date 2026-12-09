@@ -56,7 +56,7 @@ public class SpecialItemListener implements Listener {
 
         Clan playerClan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
         if (playerClan == null) {
-            player.sendMessage(PluginUtils.colorize("&c가문에 소속되어 있지 않아 사용할 수 없습니다."));
+            player.sendMessage(PluginUtils.colorize("&c[가문] &f가문에 소속되어 있지 않아 사용할 수 없습니다."));
             return;
         }
 

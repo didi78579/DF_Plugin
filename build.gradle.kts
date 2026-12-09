@@ -30,10 +30,9 @@ java {
 
 tasks {
     runServer {
-        // Configure the Minecraft version for our task.
-        // This is the only required configuration besides applying the plugin.
-        // Your plugin's jar (or shadowJar if present) will be used automatically.
         minecraftVersion(if (legacy121) "1.21.11" else "26.3")
+        // Load a copy in run/plugins so rebuilding cannot replace the running plugin's JAR.
+        legacyPluginLoading()
         jvmArgs("-Xms2G", "-Xmx2G", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8")
     }
 
@@ -44,9 +43,10 @@ tasks {
 
     processResources {
         // plugin.yml 의 api-version 을 대상 버전에 맞춥니다.
-        inputs.property("pluginApiVersion", pluginApiVersion)
+        val targetApiVersion = pluginApiVersion
+        inputs.property("pluginApiVersion", targetApiVersion)
         filesMatching("plugin.yml") {
-            filter { line -> line.replace("@API_VERSION@", pluginApiVersion) }
+            filter { line -> line.replace("@API_VERSION@", targetApiVersion) }
         }
     }
 }

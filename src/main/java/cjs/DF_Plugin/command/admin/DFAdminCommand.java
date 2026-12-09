@@ -14,6 +14,7 @@ import cjs.DF_Plugin.upgrade.UpgradeManager;
 import cjs.DF_Plugin.upgrade.profile.IUpgradeableProfile;
 import cjs.DF_Plugin.world.enchant.MagicStone;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
@@ -49,7 +50,7 @@ public class DFAdminCommand implements CommandExecutor {
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
         if (args.length == 0) {
             sender.sendMessage("§c[DF 관리] 사용법: /df admin <subcommand>");
-            sender.sendMessage("§c[DF 관리] 사용 가능한 명령어: gamemode, settings, set, clan, register, controlender, unban, game, getitem, getweapon, statview, rift");
+            sender.sendMessage("§c[DF 관리] 사용 가능한 명령어: gamemode, settings, set, clan, register, controlender, unban, game, getitem, getweapon, statview, rift, dummy");
 
             return true;
         }
@@ -72,6 +73,7 @@ public class DFAdminCommand implements CommandExecutor {
             case "getweapon" -> handleGetWeaponCommand(sender, subArgs);
             case "statview" -> handleStatViewCommand(sender, subArgs);
             case "rift" -> handleAdminRiftCommand(sender, subArgs);
+            case "dummy" -> handleDummyCommand(sender, subArgs);
             case "discord" -> {
                 if (sender instanceof Player p) plugin.getDiscordSetupUI().handleAdmin(p, subArgs);
                 else sender.sendMessage("§c[디스코드] 플레이어만 사용할 수 있습니다.");
@@ -80,6 +82,23 @@ public class DFAdminCommand implements CommandExecutor {
         }
 
         return true;
+    }
+
+    private void handleDummyCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("§c[DF 관리] 이 명령어는 플레이어만 사용할 수 있습니다.");
+            return;
+        }
+        if (args.length != 0) {
+            player.sendMessage("§c[DF 관리] 사용법: /df admin dummy");
+            return;
+        }
+
+        if (plugin.getTrainingDummyManager().spawn(player.getLocation())) {
+            player.sendMessage("§a[DF 관리] 훈련용 더미를 생성했습니다.");
+        } else {
+            player.sendMessage("§c[DF 관리] 훈련용 더미를 생성하지 못했습니다.");
+        }
     }
 
     private void handleGameModeCommand(CommandSender sender, String[] args) {
@@ -119,6 +138,7 @@ public class DFAdminCommand implements CommandExecutor {
             case "utility" -> settingsEditor.openUtilitySettings(player);
             case "openchant" -> settingsEditor.openOpEnchantSettings(player);
             case "bossmobstrength" -> settingsEditor.openBossMobStrengthSettings(player);
+            case "dragon" -> settingsEditor.openDragonSettings(player);
             case "discord" -> plugin.getDiscordSetupUI().openAdminPanel(player);
             case "detailsettings" -> settingsEditor.openDetailSettingsInfo(player);
             case "resetsettings" -> settingsEditor.openInitialResetConfirmation(player);
@@ -321,12 +341,12 @@ public class DFAdminCommand implements CommandExecutor {
         Clan clan = plugin.getClanManager().getClanByName(name);
         if (clan == null) {
             sender.sendMessage("§c[DF 관리] '" + name + "' 가문을 찾을 수 없습니다.");
-            sender.sendMessage("§7  현재 가문: " + String.join(", ", plugin.getClanManager().getClanNames()));
+            sender.sendMessage("§c[DF 관리] §7현재 가문: " + String.join(", ", plugin.getClanManager().getClanNames()));
             return;
         }
         pendingClanDeletes.put(sender.getName(), clan.getName());
         sender.sendMessage("§c[DF 관리] " + clan.getDisplayName() + "§c 가문을 삭제하시겠습니까?");
-        sender.sendMessage("§7  가문원 " + clan.getMembers().size() + "명은 무소속이 되고, 파일런 " + clan.getPylonLocations().size()
+        sender.sendMessage("§c[DF 관리] §7가문원 " + clan.getMembers().size() + "명은 무소속이 되고, 파일런 " + clan.getPylonLocations().size()
                 + "개·창고·선물상자·디스코드 가문 채널이 모두 사라집니다. 되돌릴 수 없습니다.");
         net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer legacy =
                 net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection();

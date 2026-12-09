@@ -141,7 +141,7 @@ public class PylonListener implements Listener {
 
         if (areaManager.isPylonStructureBlock(block.getLocation())) {
             event.setCancelled(true);
-            event.getPlayer().sendMessage("§c이 블록은 파일런의 일부이므로 파괴할 수 없습니다.");
+            event.getPlayer().sendMessage(PREFIX + "§c이 블록은 파일런의 일부이므로 파괴할 수 없습니다.");
         }
     }
 
@@ -153,7 +153,7 @@ public class PylonListener implements Listener {
 
         if (victimClan.equals(attackerClan)) {
             if (pylonType == PylonType.MAIN_CORE && !victimClan.getLeader().equals(player.getUniqueId())) {
-                player.sendMessage("§c주 파일런 코어는 가문 대표만 회수할 수 있습니다.");
+                player.sendMessage(PREFIX + "§c주 파일런 코어는 가문 대표만 회수할 수 있습니다.");
                 event.setCancelled(true);
                 return;
             }
@@ -165,14 +165,14 @@ public class PylonListener implements Listener {
         }
 
         if (attackerClan == null) {
-            player.sendMessage("§c가문 소속원만 다른 가문의 파일런을 파괴할 수 있습니다.");
+            player.sendMessage(PREFIX + "§c가문 소속원만 다른 가문의 파일런을 파괴할 수 있습니다.");
             event.setCancelled(true);
             return;
         }
 
         if (pylonType == PylonType.MAIN_CORE) {
             if (victimClan.hasAuxiliaryPylons()) {
-                player.sendMessage("§c이 가문의 모든 보조 파일런을 먼저 파괴해야 합니다.");
+                player.sendMessage(PREFIX + "§c이 가문의 모든 보조 파일런을 먼저 파괴해야 합니다.");
                 event.setCancelled(true);
                 return;
             }
@@ -184,8 +184,8 @@ public class PylonListener implements Listener {
             areaManager.removeProtectedPylon(block.getLocation());
             victimClan.removePylonLocation(pylonLocStr);
             clanManager.saveClanData(victimClan);
-            attackerClan.broadcastMessage("§a" + victimClan.getFormattedName() + "§a 가문의 보조 파일런을 파괴했습니다!");
-            victimClan.broadcastMessage("§c" + attackerClan.getFormattedName() + "§c 가문에 의해 보조 파일런이 파괴되었습니다!");
+            attackerClan.broadcastMessage(PREFIX + "§a" + victimClan.getFormattedName() + "§a 가문의 보조 파일런을 파괴했습니다!");
+            victimClan.broadcastMessage(PREFIX + "§c" + attackerClan.getFormattedName() + "§c 가문에 의해 보조 파일런이 파괴되었습니다!");
             cjs.DF_Plugin.discord.DiscordManager.sendTeam(victimClan, cjs.DF_Plugin.discord.DiscordManager.TeamAlert.PYLON_DESTROYED, cjs.DF_Plugin.discord.DiscordManager.Mention.EVERYONE, "🔥 보조 파일런 파괴",
                     attackerClan.getName() + " 가문에 의해 보조 파일런이 파괴되었습니다! (" + block.getX() + ", " + block.getY() + ", " + block.getZ() + ")", cjs.DF_Plugin.discord.DiscordManager.COLOR_PYLON);
 

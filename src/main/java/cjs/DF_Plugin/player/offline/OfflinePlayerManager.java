@@ -5,15 +5,21 @@ import cjs.DF_Plugin.data.InventoryDataManager;
 import cjs.DF_Plugin.item.ItemBuilder;
 import cjs.DF_Plugin.item.ItemFactory;
 import cjs.DF_Plugin.player.death.PlayerDeathManager;
+import cjs.DF_Plugin.player.death.PlayerDeathListener;
 import cjs.DF_Plugin.pylon.clan.Clan;
 import cjs.DF_Plugin.pylon.clan.ClanManager;
+import cjs.DF_Plugin.upgrade.specialability.SpecialAbilityListener;
 import org.bukkit.*;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.player.PlayerInteractAtEntityEvent;
@@ -34,8 +40,13 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class OfflinePlayerManager implements Listener {
 
+    private static final String OFFLINE_KILLED = "offline_killed";
+    private static final String KEEP_INVENTORY_AFTER_AVATAR_DEATH = "keep_inventory";
     private final DF_Main plugin;
     public static final NamespacedKey OFFLINE_BODY_KEY = new NamespacedKey(DF_Main.getInstance(), "offline_body_uuid");
+    /** 아바타 체력 (접속 종료 시점의 플레이어 체력) */
+    public static final NamespacedKey OFFLINE_HEALTH_KEY = new NamespacedKey(DF_Main.getInstance(), "offline_body_health");
+    public static final NamespacedKey OFFLINE_MAX_HEALTH_KEY = new NamespacedKey(DF_Main.getInstance(), "offline_body_max_health");
     private final PlayerDeathManager playerDeathManager;
     private final Map<Inventory, UUID> openInventories = new ConcurrentHashMap<>();
     private final Map<UUID, Player> viewingPlayers = new ConcurrentHashMap<>(); // 오프라인 플레이어 UUID -> 현재 GUI를 보고 있는 플레이어
@@ -88,7 +99,7 @@ public class OfflinePlayerManager implements Listener {
         Player player = event.getPlayer();
 
         // 사망으로 인해 밴(킥)된 플레이어인지 확인합니다.
-        if (playerDeathManager.isDeathBanned(player.getUniqueId())) {
+        if (playerDeathManager.isDeathBanned(player.getUniqueId()) || hasPendingAvatarDeath(player.getUniqueId())) {
             return; // 사망 밴 상태의 플레이어는 아바타를 남기지 않습니다.
         }
 
@@ -110,27 +121,89 @@ public class OfflinePlayerManager implements Listener {
         Player player = event.getPlayer();
         UUID playerUUID = player.getUniqueId();
 
-        // 만약 다른 플레이어가 이 플레이어의 인벤토리를 보고 있었다면, 강제로 닫습니다.
-        if (viewingPlayers.containsKey(playerUUID)) {
-            Player viewer = viewingPlayers.get(playerUUID);
-            if (viewer != null && viewer.isOnline()) {
-                viewer.closeInventory(); // onInventoryClose가 호출되어 인벤토리가 저장됩니다.
-                viewer.sendMessage("§e[인벤토리] §e" + player.getName() + "님이 접속하여 인벤토리가 닫혔습니다.");
+        Player viewer = closeInventoryViewer(playerUUID);
+        if (viewer != null) {
+            viewer.sendMessage("§e[인벤토리] §e" + player.getName() + "님이 접속하여 인벤토리가 닫혔습니다.");
+        }
+
+        ConfigurationSection deaths = plugin.getInventoryDataManager().getInventoriesSection(OFFLINE_KILLED);
+        if (deaths.getBoolean(playerUUID.toString())) {
+            // 이전 버전의 true 기록은 이미 월드에 드롭된 인벤토리입니다.
+            player.getInventory().clear();
+            player.getInventory().setArmorContents(new ItemStack[4]);
+            player.getInventory().setItemInOffHand(null);
+            deleteOfflineInventory(playerUUID);
+        } else {
+            if (!hasPendingAvatarDeath(playerUUID)) {
+                // 살아 있는 아바타가 받은 피해는 플레이어에게 이어집니다.
+                Double avatarHealth = findAvatarHealth(player);
+                if (avatarHealth != null) {
+                    var maxHealthAttr = player.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH);
+                    double max = maxHealthAttr != null ? maxHealthAttr.getValue() : 20.0;
+                    player.setHealth(Math.max(0.5, Math.min(max, avatarHealth)));
+                }
+            }
+
+            OfflineInventory offlineInventory = loadOfflineInventory(playerUUID);
+            if (offlineInventory != null) {
+                player.getInventory().setStorageContents(offlineInventory.main());
+                player.getInventory().setArmorContents(offlineInventory.armor());
+                player.getInventory().setItemInOffHand(offlineInventory.offHand());
+                deleteOfflineInventory(playerUUID);
             }
         }
-
-        OfflineInventory offlineInventory = loadOfflineInventory(playerUUID);
-        if (offlineInventory != null) {
-            // Restore player's inventory
-            player.getInventory().setStorageContents(offlineInventory.main());
-            player.getInventory().setArmorContents(offlineInventory.armor());
-            player.getInventory().setItemInOffHand(offlineInventory.offHand());
-
-            // Delete the data after loading
-            plugin.getInventoryDataManager().getInventoriesSection("player_inventory").set(playerUUID.toString(), null);
-            plugin.getInventoryDataManager().saveConfig();
-        }
         removeBody(player);
+
+        if (hasPendingAvatarDeath(playerUUID)) {
+            player.sendMessage("§c[알림] 접속을 종료한 사이 당신의 아바타가 처치되었습니다.");
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (player.isOnline() && !player.isDead() && hasPendingAvatarDeath(playerUUID)) {
+                    player.setHealth(0);
+                }
+            }, 2L);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onOwnerDeath(PlayerDeathEvent event) {
+        UUID ownerUUID = event.getEntity().getUniqueId();
+        ConfigurationSection deaths = plugin.getInventoryDataManager().getInventoriesSection(OFFLINE_KILLED);
+        if (!deaths.isSet(ownerUUID.toString())) return;
+
+        if (KEEP_INVENTORY_AFTER_AVATAR_DEATH.equals(deaths.getString(ownerUUID.toString()))) {
+            event.setKeepInventory(true);
+            event.getDrops().clear();
+            event.deathMessage(null); // 아바타가 처치된 시점에 이미 킬로그를 처리했습니다.
+        }
+        deaths.set(ownerUUID.toString(), null);
+        plugin.getInventoryDataManager().saveConfig();
+    }
+
+    @EventHandler
+    public void onAvatarDeath(EntityDeathEvent event) {
+        if (event.getEntity() instanceof ArmorStand stand
+                && stand.getPersistentDataContainer().has(OFFLINE_BODY_KEY, PersistentDataType.STRING)) {
+            event.getDrops().clear();
+            event.setDroppedExp(0);
+        }
+    }
+
+    private boolean hasPendingAvatarDeath(UUID ownerUUID) {
+        ConfigurationSection deaths = plugin.getInventoryDataManager().getInventoriesSection(OFFLINE_KILLED);
+        String key = ownerUUID.toString();
+        return deaths.getBoolean(key) || KEEP_INVENTORY_AFTER_AVATAR_DEATH.equals(deaths.getString(key));
+    }
+
+    private Player closeInventoryViewer(UUID ownerUUID) {
+        Player viewer = viewingPlayers.get(ownerUUID);
+        if (viewer == null || !viewer.isOnline()) return null;
+        viewer.closeInventory();
+        return viewer;
+    }
+
+    private void deleteOfflineInventory(UUID ownerUUID) {
+        plugin.getInventoryDataManager().getInventoriesSection("player_inventory").set(ownerUUID.toString(), null);
+        plugin.getInventoryDataManager().saveConfig();
     }
 
     @EventHandler
@@ -218,7 +291,11 @@ public class OfflinePlayerManager implements Listener {
 
         ArmorStand as = spawnLocation.getWorld().spawn(spawnLocation, ArmorStand.class);
 
-        as.setInvulnerable(true);
+        // 피해는 onAvatarDamage에서 직접 계산하므로 무적은 끄되, 바닐라 피해(부서짐)는 모두 취소합니다.
+        as.setInvulnerable(false);
+        var maxHealthAttr = player.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH);
+        as.getPersistentDataContainer().set(OFFLINE_HEALTH_KEY, PersistentDataType.DOUBLE, player.getHealth());
+        as.getPersistentDataContainer().set(OFFLINE_MAX_HEALTH_KEY, PersistentDataType.DOUBLE, maxHealthAttr != null ? maxHealthAttr.getValue() : 20.0);
         as.setPersistent(true);
         as.setGravity(false);
         as.setSmall(true);
@@ -300,6 +377,141 @@ public class OfflinePlayerManager implements Listener {
         };
     }
 
+    private Double findAvatarHealth(Player player) {
+        for (World world : Bukkit.getWorlds()) {
+            for (ArmorStand stand : world.getEntitiesByClass(ArmorStand.class)) {
+                PersistentDataContainer pdc = stand.getPersistentDataContainer();
+                if (player.getUniqueId().toString().equals(pdc.get(OFFLINE_BODY_KEY, PersistentDataType.STRING))) {
+                    return pdc.get(OFFLINE_HEALTH_KEY, PersistentDataType.DOUBLE);
+                }
+            }
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------------
+    // 아바타 피해: 접속 종료한 플레이어의 체력·갑옷을 그대로 적용하고, 체력이 다 닳으면 처치됩니다.
+    // ------------------------------------------------------------------
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onAvatarDamage(org.bukkit.event.entity.EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof ArmorStand stand)) return;
+        PersistentDataContainer pdc = stand.getPersistentDataContainer();
+        String ownerString = pdc.get(OFFLINE_BODY_KEY, PersistentDataType.STRING);
+        if (ownerString == null) return;
+        event.setCancelled(true); // 바닐라 갑옷 거치대 피해(부서짐)는 막습니다.
+        if (!(event instanceof org.bukkit.event.entity.EntityDamageByEntityEvent byEntity)) return;
+        if (byEntity.getDamager() instanceof Player p && p.getGameMode() == GameMode.SPECTATOR) return;
+
+        UUID ownerUUID = UUID.fromString(ownerString);
+        OfflineInventory inventory = loadOfflineInventory(ownerUUID);
+        ItemStack[] armor = inventory != null ? inventory.armor() : new ItemStack[4];
+        double damage = applyArmor(event.getDamage(), armor, byEntity);
+        damageAvatar(stand, ownerUUID, byEntity.getDamager(), damage, true);
+    }
+
+    /** 오프라인 아바타라면 저장된 최대 체력과 스킬 피해 감소를 기준으로 역류 피해를 적용합니다. */
+    public boolean applyBackflowDamage(ArmorStand stand, Player attacker, double maxHealthFraction, boolean firstHit) {
+        PersistentDataContainer data = stand.getPersistentDataContainer();
+        String ownerString = data.get(OFFLINE_BODY_KEY, PersistentDataType.STRING);
+        if (ownerString == null) return false;
+
+        UUID ownerUUID = UUID.fromString(ownerString);
+        OfflineInventory inventory = loadOfflineInventory(ownerUUID);
+        double reduction = inventory == null ? 0.0 : SpecialAbilityListener.getSkillReduction(inventory.armor());
+        double maxHealth = data.getOrDefault(OFFLINE_MAX_HEALTH_KEY, PersistentDataType.DOUBLE, 20.0);
+        double damage = maxHealth * maxHealthFraction * (1.0 - Math.min(0.8, reduction));
+        damageAvatar(stand, ownerUUID, attacker, damage, firstHit);
+        return true;
+    }
+
+    private void damageAvatar(ArmorStand stand, UUID ownerUUID, Entity attacker, double damage, boolean showFeedback) {
+        if (!(damage > 0.0) || !stand.isValid()) return;
+
+        PersistentDataContainer pdc = stand.getPersistentDataContainer();
+        double health = pdc.getOrDefault(OFFLINE_HEALTH_KEY, PersistentDataType.DOUBLE, 20.0) - damage;
+        double max = pdc.getOrDefault(OFFLINE_MAX_HEALTH_KEY, PersistentDataType.DOUBLE, 20.0);
+
+        if (showFeedback) {
+            Location loc = stand.getLocation();
+            stand.getWorld().playSound(loc, Sound.ENTITY_PLAYER_HURT, 1.0f, 1.0f);
+            stand.getWorld().spawnParticle(Particle.DAMAGE_INDICATOR, loc.add(0, 0.8, 0), 4, 0.2, 0.2, 0.2, 0.1);
+        }
+
+        if (health <= 0) {
+            killAvatar(stand, ownerUUID, attacker);
+            return;
+        }
+        pdc.set(OFFLINE_HEALTH_KEY, PersistentDataType.DOUBLE, health);
+        OfflinePlayer owner = Bukkit.getOfflinePlayer(ownerUUID);
+        stand.setCustomName("§f" + owner.getName() + " §c❤ " + String.format("%.1f", health) + "§7/" + String.format("%.0f", max));
+        stand.setCustomNameVisible(true);
+    }
+
+    /** 바닐라 방어 공식: 방어력·방어 강도 → 보호 인챈트 → 10강 흉갑 일반 피해 감소 */
+    private double applyArmor(double damage, ItemStack[] armor, org.bukkit.event.entity.EntityDamageByEntityEvent event) {
+        double armorPoints = 0, toughness = 0;
+        int epf = 0;
+        boolean projectile = event.getDamager() instanceof org.bukkit.entity.Projectile;
+        boolean explosion = event.getCause() == org.bukkit.event.entity.EntityDamageEvent.DamageCause.ENTITY_EXPLOSION;
+        double genericReduction = 0;
+        org.bukkit.inventory.EquipmentSlot[] slots = {
+                org.bukkit.inventory.EquipmentSlot.FEET, org.bukkit.inventory.EquipmentSlot.LEGS,
+                org.bukkit.inventory.EquipmentSlot.CHEST, org.bukkit.inventory.EquipmentSlot.HEAD};
+        for (int i = 0; i < armor.length && i < 4; i++) {
+            ItemStack piece = armor[i];
+            if (piece == null || piece.getType().isAir()) continue;
+            var modifiers = piece.hasItemMeta() && piece.getItemMeta().hasAttributeModifiers()
+                    ? piece.getItemMeta().getAttributeModifiers()
+                    : piece.getType().getDefaultAttributeModifiers(slots[i]);
+            if (modifiers != null) {
+                for (var entry : modifiers.entries()) {
+                    if (entry.getValue().getOperation() != org.bukkit.attribute.AttributeModifier.Operation.ADD_NUMBER) continue;
+                    if (entry.getKey() == org.bukkit.attribute.Attribute.ARMOR) armorPoints += entry.getValue().getAmount();
+                    else if (entry.getKey() == org.bukkit.attribute.Attribute.ARMOR_TOUGHNESS) toughness += entry.getValue().getAmount();
+                }
+            }
+            epf += piece.getEnchantmentLevel(Enchantment.PROTECTION);
+            if (projectile) epf += 2 * piece.getEnchantmentLevel(Enchantment.PROJECTILE_PROTECTION);
+            if (explosion) epf += 2 * piece.getEnchantmentLevel(Enchantment.BLAST_PROTECTION);
+            if (slots[i] == org.bukkit.inventory.EquipmentSlot.CHEST) {
+                genericReduction += plugin.getUpgradeManager().getUpgradeLevel(piece) / 100.0;
+            }
+        }
+        double effectiveArmor = Math.min(20.0, Math.max(armorPoints / 5.0, armorPoints - damage / (2.0 + toughness / 4.0)));
+        damage *= 1.0 - effectiveArmor / 25.0;
+        damage *= 1.0 - Math.min(20, epf) / 25.0;
+        damage *= 1.0 - Math.min(0.8, genericReduction);
+        return Math.max(0, damage);
+    }
+
+    private void killAvatar(ArmorStand stand, UUID ownerUUID, Entity killer) {
+        Location loc = stand.getLocation();
+        World world = stand.getWorld();
+        closeInventoryViewer(ownerUUID);
+        plugin.getInventoryDataManager().getInventoriesSection(OFFLINE_KILLED)
+                .set(ownerUUID.toString(), KEEP_INVENTORY_AFTER_AVATAR_DEATH);
+        plugin.getInventoryDataManager().saveConfig();
+        stand.remove();
+
+        world.playSound(loc, Sound.ENTITY_PLAYER_DEATH, 1.0f, 1.0f);
+        world.spawnParticle(Particle.SOUL, loc.clone().add(0, 0.6, 0), 20, 0.3, 0.4, 0.3, 0.02);
+
+        OfflinePlayer owner = Bukkit.getOfflinePlayer(ownerUUID);
+        Entity attacker = killer instanceof org.bukkit.entity.Projectile projectile
+                && projectile.getShooter() instanceof Entity shooter ? shooter : killer;
+        boolean announced = PlayerDeathListener.announceAvatarDeath(plugin, owner, attacker, loc);
+        String killerName = attacker.getName();
+        if (!announced && attacker instanceof Player player) {
+            player.sendMessage("§c[아바타] §f" + owner.getName() + "님의 아바타를 처치했습니다.");
+        }
+        Clan clan = plugin.getClanManager() != null ? plugin.getClanManager().getClanByPlayer(ownerUUID) : null;
+        cjs.DF_Plugin.discord.DiscordManager.sendTeam(clan, cjs.DF_Plugin.discord.DiscordManager.TeamAlert.MEMBER_DEATH,
+                cjs.DF_Plugin.discord.DiscordManager.Mention.NONE, "💀 팀원 아바타 처치",
+                "접속을 종료한 **" + owner.getName() + "** 님의 아바타가 **" + killerName + "** 에게 처치되었습니다.",
+                cjs.DF_Plugin.discord.DiscordManager.COLOR_DEATH);
+    }
+
     private void removeBody(Player player) {
         for (Entity entity : player.getWorld().getEntitiesByClass(ArmorStand.class)) {
             PersistentDataContainer container = entity.getPersistentDataContainer();
@@ -325,7 +537,7 @@ public class OfflinePlayerManager implements Listener {
         plugin.getInventoryDataManager().saveInventory(gui, "player_inventory", playerUUID.toString());
     }
 
-    private OfflineInventory loadOfflineInventory(UUID playerUUID) {
+    public OfflineInventory loadOfflineInventory(UUID playerUUID) {
         InventoryDataManager idm = plugin.getInventoryDataManager();
         // Check if data exists for this player
         if (!idm.getInventoriesSection("player_inventory").contains(playerUUID.toString())) {
@@ -341,6 +553,11 @@ public class OfflinePlayerManager implements Listener {
     }
 
     public void openOfflinePlayerGUI(Player viewer, UUID offlinePlayerUUID) {
+        if (hasPendingAvatarDeath(offlinePlayerUUID)) {
+            viewer.sendMessage("§c[인벤토리] §c처치된 아바타의 인벤토리에는 접근할 수 없습니다.");
+            return;
+        }
+
         OfflineInventory offlineInventory = loadOfflineInventory(offlinePlayerUUID);
 
         if (viewingPlayers.containsKey(offlinePlayerUUID)) {

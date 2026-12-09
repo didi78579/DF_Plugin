@@ -48,6 +48,7 @@ import cjs.DF_Plugin.world.enchant.EnchantListener;
 import cjs.DF_Plugin.world.enchant.EnchantManager;
 import cjs.DF_Plugin.world.enchant.EnchantmentRuleListener;
 import cjs.DF_Plugin.world.mob.BossMobListener;
+import cjs.DF_Plugin.world.mob.TrainingDummyManager;
 import cjs.DF_Plugin.world.nether.ClanNetherListener;
 import cjs.DF_Plugin.world.nether.NetherManager;
 import org.bukkit.command.PluginCommand;
@@ -62,6 +63,7 @@ public final class DF_Main extends JavaPlugin {
     // --- Core & System Managers ---
     private GameConfigManager gameConfigManager;
     private GameModeManager gameModeManager;
+    private cjs.DF_Plugin.world.mob.DragonBossManager dragonBossManager;
     private cjs.DF_Plugin.discord.DiscordManager discordManager;
     private cjs.DF_Plugin.discord.DiscordSetupUI discordSetupUI;
     private WorldManager worldManager;
@@ -88,6 +90,7 @@ public final class DF_Main extends JavaPlugin {
     private OfflinePlayerManager offlinePlayerManager;
     private GiftBoxManager giftBoxManager;
     private ActionBarManager actionBarManager;
+    private TrainingDummyManager trainingDummyManager;
     private SpectatorManager spectatorManager;
 
     // --- Event Managers ---
@@ -113,6 +116,7 @@ public final class DF_Main extends JavaPlugin {
 
         registerCommands();
         registerListeners();
+        getServer().getScheduler().runTask(this, endEventManager::loadState);
         scheduleTasks();
 
         this.recipeManager.updateRecipes();
@@ -200,6 +204,7 @@ public final class DF_Main extends JavaPlugin {
         if (isSystemEnabled("events", "이벤트")) {
             registerGameEventListeners();
         }
+        trainingDummyManager = new TrainingDummyManager(this);
     }
 
     private boolean isSystemEnabled(String key, String systemName) {
@@ -215,6 +220,8 @@ public final class DF_Main extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new cjs.DF_Plugin.util.LegacyKeyMigrator(this), this);
         getServer().getPluginManager().registerEvents(new GameRuleListener(this), this);
         getServer().getPluginManager().registerEvents(new BossMobListener(this), this);
+        dragonBossManager = new cjs.DF_Plugin.world.mob.DragonBossManager(this);
+        getServer().getPluginManager().registerEvents(dragonBossManager, this);
         getServer().getPluginManager().registerEvents(new SpecialItemListener(this), this);
         getServer().getPluginManager().registerEvents(this.statsManager, this);
         getServer().getPluginManager().registerEvents(playerDeathManager, this);
@@ -297,6 +304,7 @@ public final class DF_Main extends JavaPlugin {
         if (playerDeathManager != null) playerDeathManager.saveAllData();
         if (specialAbilityManager != null) specialAbilityManager.saveAllData();
 
+        if (dragonBossManager != null) dragonBossManager.shutdown();
         if (discordManager != null) {
             // 서버 닫힘 알림을 보낸 뒤 전송이 끝날 때까지(최대 3초) 기다리고 종료합니다.
             cjs.DF_Plugin.discord.DiscordManager.sendGlobal(cjs.DF_Plugin.discord.DiscordManager.GlobalAlert.SERVER,
@@ -314,6 +322,8 @@ public final class DF_Main extends JavaPlugin {
     public PylonAreaManager getPylonAreaManager() { return this.pylonManager.getAreaManager(); }
     public PlayerConnectionManager getPlayerConnectionManager() { return playerConnectionManager; }
     public PlayerDeathManager getPlayerDeathManager() { return playerDeathManager; }
+    public OfflinePlayerManager getOfflinePlayerManager() { return offlinePlayerManager; }
+    public TrainingDummyManager getTrainingDummyManager() { return trainingDummyManager; }
     public PlayerRespawnListener getPlayerRespawnListener() { return playerRespawnListener; }
     public StatsManager getStatsManager() { return statsManager; }
     public PlayerEvalGuiManager getPlayerEvalGuiManager() { return playerEvalGuiManager; }

@@ -7,7 +7,9 @@ import cjs.DF_Plugin.util.PluginUtils;
 import org.bukkit.*;
 import org.bukkit.entity.Player;
 
-import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Comparator;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -155,50 +157,38 @@ public class WorldManager {
     }
 
     /**
-     * 지정된 이름의 월드를 언로드하고 폴더를 삭제하여 초기화합니다.
-     * @param worldName 초기화할 월드 이름 (예: "world_the_end")
+     * 엔드 월드를 언로드하고 저장 폴더를 삭제합니다.
      */
-    public void resetWorld(String worldName) {
-        World world = Bukkit.getWorld(worldName); // 먼저 월드 객체를 가져옵니다.
-
-        // 1. 월드가 현재 로드되어 있다면, 플레이어를 대피시키고 언로드합니다.
-        if (world != null) {
-            // 월드 내 플레이어 처리는 이 메서드를 호출하는 쪽의 책임입니다.
-            // 안전을 위해 플레이어가 남아있는지 확인하고 경고를 로깅합니다.
-            if (!world.getPlayers().isEmpty()) {
-                plugin.getLogger().warning("[월드 관리] 월드(" + worldName + ")를 초기화하기 전에 모든 플레이어가 이동되지 않았습니다! 이는 의도치 않은 동작일 수 있습니다.");
-            }
-
-            // 월드 언로드
-            if (!Bukkit.unloadWorld(world, false)) {
-                plugin.getLogger().severe("[월드 관리] 월드(" + worldName + ")를 언로드할 수 없습니다. 초기화에 실패했습니다.");
-                return; // 언로드 실패 시 폴더 삭제를 진행하지 않습니다.
-            }
+    public boolean resetEndWorld() {
+        World end = Bukkit.getWorld(NamespacedKey.minecraft("the_end"));
+        if (end != null && (end.getEnvironment() != World.Environment.THE_END
+                || !Bukkit.unloadWorld(end, false))) {
+            plugin.getLogger().warning("[엔드 이벤트] 엔드 월드를 언로드할 수 없어 초기화하지 못했습니다.");
+            return false;
         }
 
-        // 2. 월드가 언로드되었거나 애초에 로드되지 않았더라도, 월드 폴더를 삭제합니다.
-        File worldFolder = new File(Bukkit.getWorldContainer(), worldName);
-        if (worldFolder.exists()) {
-            try {
-                deleteDirectory(worldFolder);
-                plugin.getLogger().info("[월드 관리] 월드 폴더(" + worldName + ")를 성공적으로 삭제했습니다. 다음 접근 시 재생성됩니다.");
-            } catch (IOException e) {
-                plugin.getLogger().log(Level.SEVERE, "[월드 관리] 월드 폴더(" + worldName + ") 삭제에 실패했습니다.", e);
-            }
-        }
-    }
+        Path container = Bukkit.getWorldContainer().toPath();
+        // Paper 26.3 stores dimensions under the primary world's save directory.
+        Path modernEnd = container.resolve(Bukkit.getWorlds().getFirst().getName())
+                .resolve("dimensions").resolve("minecraft").resolve("the_end");
+        Path legacyEnd = container.resolve(Bukkit.getWorlds().getFirst().getName() + "_the_end");
+        Path endFolder = Files.exists(modernEnd) ? modernEnd : legacyEnd;
+        if (Files.notExists(endFolder)) return true;
 
-    private void deleteDirectory(File directory) throws IOException {
-        if (directory.isDirectory()) {
-            File[] files = directory.listFiles();
-            if (files != null) {
-                for (File file : files) {
-                    deleteDirectory(file);
+        try {
+            if (!endFolder.toRealPath().equals(container.toRealPath().resolve(container.relativize(endFolder)).normalize())) {
+                throw new IOException("Unexpected End save path: " + endFolder);
+            }
+            try (var paths = Files.walk(endFolder)) {
+                for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
+                    Files.delete(path);
                 }
             }
-        }
-        if (!directory.delete()) {
-            throw new IOException("Failed to delete " + directory);
+            plugin.getLogger().info("[엔드 이벤트] 엔드 월드 데이터를 초기화했습니다: " + endFolder);
+            return true;
+        } catch (IOException | java.io.UncheckedIOException e) {
+            plugin.getLogger().log(Level.SEVERE, "[엔드 이벤트] 엔드 월드 데이터 초기화에 실패했습니다.", e);
+            return false;
         }
     }
 
@@ -212,11 +202,13 @@ public class WorldManager {
             String pylonLocStr = clan.getPylonLocations().keySet().stream().findFirst().orElse(null);
             if (pylonLocStr != null) {
                 Location pylonLoc = PluginUtils.deserializeLocation(pylonLocStr);
-                if (pylonLoc != null && pylonLoc.getWorld() != null) {
+                if (pylonLoc != null && pylonLoc.getWorld() != null
+                        && pylonLoc.getWorld().getEnvironment() != World.Environment.THE_END) {
                     Location safeTeleportLoc = pylonLoc.getWorld().getHighestBlockAt(pylonLoc).getLocation().add(0.5, 1.5, 0.5);
-                    player.teleport(safeTeleportLoc);
-                    player.sendMessage("§a[귀환] §f안전한 장소(가문 파일런)로 이동했습니다.");
-                    return;
+                    if (player.teleport(safeTeleportLoc)) {
+                        player.sendMessage("§a[귀환] §f안전한 장소(가문 파일런)로 이동했습니다.");
+                        return;
+                    }
                 }
             }
         }

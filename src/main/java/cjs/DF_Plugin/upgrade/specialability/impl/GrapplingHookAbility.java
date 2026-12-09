@@ -116,21 +116,31 @@ public class GrapplingHookAbility implements ISpecialAbility {
         }
     }
 
+    /** 플레이어별 충전 회복 타이머 (한 번에 하나씩 순서대로 회복) */
+    private static final java.util.Map<java.util.UUID, org.bukkit.scheduler.BukkitTask> RECHARGE_TASKS = new java.util.concurrent.ConcurrentHashMap<>();
+
     /**
-     * 쓴 충전 1개는 사용한 순간부터 charge-recharge-seconds(기본 30초) 뒤에 따로 돌아옵니다.
-     * 여러 발을 쓰면 각자 30초 뒤에 하나씩 돌아오며, 전부 쓰지 않아도 회복됩니다.
+     * 충전은 한 번에 1개씩 순서대로 회복됩니다.
+     * 쓴 충전이 있으면 30초(charge-recharge-seconds) 뒤 1개 회복 → 아직 덜 찼으면 다시 30초 뒤 1개 회복 … (가득 찰 때까지)
+     * 예) 4발을 한꺼번에 쓰면 30초 뒤 1발, 60초 뒤 2발 … 120초 뒤 4발
      */
     private void startRecharge(Player player) {
         java.util.UUID uuid = player.getUniqueId();
+        if (RECHARGE_TASKS.containsKey(uuid)) return; // 이미 회복 중이면 그 타이머가 끝난 뒤 이어서 회복
         SpecialAbilityManager manager = DF_Main.getInstance().getSpecialAbilityManager();
+        SpecialAbilityManager.ChargeInfo info = manager.getChargeInfo(player, this);
+        if (info != null && info.current() >= getMaxCharges()) return;
+
         double seconds = DF_Main.getInstance().getGameConfigManager().getConfig()
                 .getDouble("upgrade.special-abilities.grappling_hook.details.charge-recharge-seconds", 30.0);
-        org.bukkit.Bukkit.getScheduler().runTaskLater(DF_Main.getInstance(), () -> {
+        RECHARGE_TASKS.put(uuid, org.bukkit.Bukkit.getScheduler().runTaskLater(DF_Main.getInstance(), () -> {
+            RECHARGE_TASKS.remove(uuid);
             Player current = org.bukkit.Bukkit.getPlayer(uuid);
             if (current == null || !current.isOnline()) return;
             manager.addCharge(current, this, 1);
             current.playSound(current.getLocation(), Sound.BLOCK_CHAIN_PLACE, 0.6f, 1.6f);
-        }, (long) (seconds * 20));
+            startRecharge(current); // 아직 덜 찼으면 다음 30초 시작
+        }, (long) (seconds * 20)));
     }
 
     // 이 메서드는 SpecialAbilityListener의 onEntityDamageByEntity에서 호출됩니다.

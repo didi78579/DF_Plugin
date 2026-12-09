@@ -281,21 +281,15 @@ public class SpecialAbilityManager {
         ISpecialAbility windChargeAbility = getRegisteredAbility("wind_charge");
         if (windChargeAbility == null) return;
 
-        ItemStack mace = player.getInventory().getItemInMainHand();
-        if (mace.getType() != Material.MACE || plugin.getUpgradeManager().getUpgradeLevel(mace) < 10) {
-            mace = player.getInventory().getItemInOffHand();
-            if (mace.getType() != Material.MACE || plugin.getUpgradeManager().getUpgradeLevel(mace) < 10) {
-                return;
-            }
-        }
-
+        // 철퇴를 들고 있지 않아도 회복합니다. (그래플링 훅처럼) 한 번도 쓰지 않았으면 충전 정보가 없으므로 회복할 것도 없습니다.
         ChargeInfo chargeInfo = getChargeInfo(player, windChargeAbility);
-        int currentCharges = (chargeInfo != null) ? chargeInfo.current() : windChargeAbility.getMaxCharges();
+        if (chargeInfo == null) return;
+        int currentCharges = chargeInfo.current();
 
         if (currentCharges < windChargeAbility.getMaxCharges()) {
             if (!isOnCooldown(player, windChargeAbility)) {
                 addCharge(player, windChargeAbility, 1);
-                setCooldown(player, windChargeAbility, 1.5);
+                setCooldown(player, windChargeAbility, cjs.DF_Plugin.upgrade.specialability.impl.WindChargeAbility.RECHARGE_SECONDS);
             }
         }
     }
