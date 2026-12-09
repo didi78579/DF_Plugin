@@ -235,7 +235,7 @@ dragon-boss:
 # 보스가 받는 피해를 1/배율로 줄입니다. (10 = 체력 10배와 같은 효과, 최대 체력은 바꾸지 않음)
 boss-mob-strength:
   ender_dragon: 10.0
-  wither: 20.0
+  wither: 5.0
 events:
   
   rift:
