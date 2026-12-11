@@ -220,6 +220,8 @@ public final class DF_Main extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new cjs.DF_Plugin.util.LegacyKeyMigrator(this), this);
         getServer().getPluginManager().registerEvents(new GameRuleListener(this), this);
         getServer().getPluginManager().registerEvents(new BossMobListener(this), this);
+        getServer().getPluginManager().registerEvents(new cjs.DF_Plugin.world.BridgePlaceListener(this), this);
+        getServer().getPluginManager().registerEvents(new cjs.DF_Plugin.world.ShieldDisableListener(this), this);
         dragonBossManager = new cjs.DF_Plugin.world.mob.DragonBossManager(this);
         getServer().getPluginManager().registerEvents(dragonBossManager, this);
         getServer().getPluginManager().registerEvents(new SpecialItemListener(this), this);

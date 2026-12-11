@@ -82,14 +82,4 @@ public class ShieldBashAbility implements ISpecialAbility {
         }
     }
 
-    @Override
-    public void onDamageByEntity(EntityDamageByEntityEvent event, Player player, ItemStack item) {
-        // 방패를 들고 막고 있을 때, 도끼에 의해 방패가 무력화되는 것을 방지
-        if (player.isBlocking() && event.getDamager() instanceof Player) {
-            ItemStack damagerWeapon = ((Player) event.getDamager()).getInventory().getItemInMainHand();
-            if (damagerWeapon.getType().name().endsWith("_AXE")) {
-                event.setCancelled(true);
-            }
-        }
-    }
 }

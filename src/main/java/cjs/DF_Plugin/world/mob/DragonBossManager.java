@@ -268,11 +268,11 @@ public class DragonBossManager implements Listener {
 
     private static double defaultCooldown(String key) {
         return switch (key) {
-            case "dive" -> 25;
-            case "multi-dive" -> 40;
-            case "chain-fireball" -> 20;
-            case "meteor" -> 35;
-            case "void-beam" -> 45;
+            case "dive" -> 37.5;
+            case "multi-dive" -> 60;
+            case "chain-fireball" -> 30;
+            case "meteor" -> 52.5;
+            case "void-beam" -> 67.5;
             default -> 25;
         };
     }

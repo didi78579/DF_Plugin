@@ -62,7 +62,7 @@ public class RecipeManager {
 
     private void updateUpgradeStoneRecipe() {
         Bukkit.removeRecipe(upgradeStoneKey);
-        int outputAmount = configManager.getConfig().getInt("items.upgrade-stone-recipe-output", 8);
+        int outputAmount = configManager.getConfig().getInt("items.upgrade-stone-recipe-output", 6);
         if (outputAmount <= 0) return;
 
         ItemStack result = UpgradeItems.createUpgradeStone(outputAmount);

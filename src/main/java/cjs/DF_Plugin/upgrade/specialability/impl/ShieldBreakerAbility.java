@@ -28,7 +28,7 @@ public class ShieldBreakerAbility implements ISpecialAbility {
 
     @Override
     public String getDescription() {
-        return "§7공격 시 상대의 방패를 30초간 무력화하고, 보호막과 포션 효과를 제거합니다.";
+        return "§7공격 시 상대의 방패를 30초간 무력화하고, 보호막을 제거합니다.";
     }
 
     @Override
@@ -54,10 +54,6 @@ public class ShieldBreakerAbility implements ISpecialAbility {
         }
 
         target.setAbsorptionAmount(0);
-
-        for (PotionEffect effect : new ArrayList<>(target.getActivePotionEffects())) {
-            target.removePotionEffect(effect.getType());
-        }
 
         target.getWorld().playSound(target.getLocation(), Sound.ITEM_SHIELD_BREAK, 1.0f, 0.8f);
         target.getWorld().spawnParticle(Particle.SWEEP_ATTACK, target.getLocation().add(0, 1, 0), 1);
