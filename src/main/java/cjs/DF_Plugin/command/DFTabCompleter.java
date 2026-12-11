@@ -115,6 +115,7 @@ public class DFTabCompleter implements TabCompleter {
             case "getweapon" -> handleAdminGetWeaponTabComplete(commandArgs, suggestions);
             case "clan" -> handleAdminClanTabComplete(commandArgs, suggestions);
             case "statview" -> handleAdminStatViewTabComplete(commandArgs, suggestions);
+            case "register" -> { if (commandArgs.length == 1) suggestions.add("all"); }
             case "controlender" -> handleAdminControlEnderTabComplete(commandArgs, suggestions);
             case "game" -> handleAdminGameTabComplete(commandArgs, suggestions);
             case "unban" -> handleAdminUnbanTabComplete(commandArgs, suggestions);

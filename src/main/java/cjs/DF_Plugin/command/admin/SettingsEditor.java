@@ -104,6 +104,8 @@ public class SettingsEditor {
         sendInvertedBooleanSetting(player, "팬텀 생성", "world.rules.phantom-disabled");
         sendInvertedBooleanSetting(player, "좌표 막대 표시", "world.rules.locator-bar-disabled");
         sendBooleanSetting(player, "마법 황금사과 조합", "items.notched-apple-recipe");
+        sendNumberSetting(player, "마석 조합 개수", "items.magic-stone-recipe-output", 1);
+        sendNumberSetting(player, "강화석 조합 개수", "items.upgrade-stone-recipe-output", 1);
         sendCooldownSettingInSeconds(player, "불사의 토템 쿨타임(분)", "upgrade.special-abilities.totem_of_undying.cooldown", 1);
         sendInvertedBooleanSetting(player, "엔더 상자 사용", "world.rules.enderchest-disabled");
         sendNumberSetting(player, "포션 소지 제한", "world.rules.potion-limit", 1);

@@ -62,12 +62,10 @@ public class PlayerStats implements Cloneable {
     }
 
     /**
-     * 모든 스탯이 평가되지 않은 기본 상태(0)인지 확인합니다.
+     * 스탯 평가를 한 번도 받지 않았는지(모든 스탯이 0) 확인합니다. 킬·데스는 보지 않습니다.
      * @return 모든 스탯이 0이면 true, 아니면 false
      */
     public boolean isDefault() {
-        // 킬/데스가 있으면 평가된 것으로 간주
-        if (kills != 0 || deaths != 0) return false;
         for (int value : stats.values()) {
             if (value != 0) return false;
         }

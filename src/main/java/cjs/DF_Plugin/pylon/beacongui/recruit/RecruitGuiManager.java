@@ -33,6 +33,8 @@ public class RecruitGuiManager implements Listener {
     private static final NamespacedKey PLAYER_UUID_KEY = new NamespacedKey(DF_Main.getInstance(), "recruit_player_uuid");
     private static final int CENTER_SLOT = 13;
     private final Set<UUID> playersInRecruitment = new HashSet<>(); // 룰렛 중복 실행 방지
+    /** 룰렛을 돌리며 낸 다이아 (실패하면 돌려줌) */
+    private final Map<UUID, Integer> paidCost = new HashMap<>();
 
     public RecruitGuiManager(DF_Main plugin) {
         this.plugin = plugin;
@@ -81,7 +83,7 @@ public class RecruitGuiManager implements Listener {
     private void openPlayerListGui(Player player, Clan clan) {
         List<UUID> recruitable = getRecruitablePlayers(player);
 
-        Inventory gui = Bukkit.createInventory(null, 27, RECRUIT_GUI_TITLE_SELECT);
+        Inventory gui = Bukkit.createInventory(null, 54, RECRUIT_GUI_TITLE_SELECT);
 
         if (recruitable.isEmpty()) {
             ItemStack noPlayers = new ItemBuilder(Material.BARRIER)
@@ -92,10 +94,18 @@ public class RecruitGuiManager implements Listener {
         } else {
             int totalCost = getRecruitmentCost(clan);
 
+            int shown = 0;
             for (UUID playerUUID : recruitable) {
-                if (gui.firstEmpty() == -1) break; // GUI가 가득 차면 중단
+                if (shown >= 53) break; // 마지막 칸은 안내용
                 OfflinePlayer target = Bukkit.getOfflinePlayer(playerUUID);
                 gui.addItem(createRecruitablePlayerItem(target, totalCost));
+                shown++;
+            }
+            if (recruitable.size() > shown) {
+                gui.setItem(53, new ItemBuilder(Material.PAPER)
+                        .withName("§e그 밖에 " + (recruitable.size() - shown) + "명")
+                        .addLoreLine("§7화면에 다 표시하지 못한 후보가 있습니다.")
+                        .build());
             }
         }
 
@@ -148,9 +158,19 @@ public class RecruitGuiManager implements Listener {
 
         UUID targetUUID = targetPlayer.getUniqueId();
 
-        // 대상이 이미 다른 가문에 속해 있는지 다시 확인
+        // 목록을 연 뒤 상황이 바뀌었을 수 있으므로 다시 확인합니다.
         if (plugin.getClanManager().getClanByPlayer(targetUUID) != null) {
             player.sendMessage(PREFIX + "§c" + targetPlayer.getName() + "님은 이미 다른 가문에 소속되어 있습니다.");
+            player.closeInventory();
+            return;
+        }
+        if (isClanFull(clan)) {
+            player.sendMessage(PREFIX + "§c가문 인원이 최대치에 도달하여 더 이상 팀원을 뽑을 수 없습니다.");
+            player.closeInventory();
+            return;
+        }
+        if (!getRecruitablePlayers(player).contains(targetUUID)) {
+            player.sendMessage(PREFIX + "§c" + targetPlayer.getName() + "님은 지금 모집할 수 없는 플레이어입니다.");
             player.closeInventory();
             return;
         }
@@ -178,6 +198,12 @@ public class RecruitGuiManager implements Listener {
         Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
         if (clan == null) return;
 
+        if (isClanFull(clan)) {
+            player.sendMessage(PREFIX + "§c가문 인원이 최대치에 도달하여 더 이상 팀원을 뽑을 수 없습니다.");
+            player.closeInventory();
+            return;
+        }
+
         int totalCost = getRecruitmentCost(clan);
 
         if (!player.getInventory().contains(Material.DIAMOND, totalCost)) {
@@ -195,6 +221,7 @@ public class RecruitGuiManager implements Listener {
         }
 
         player.getInventory().removeItem(new ItemStack(Material.DIAMOND, totalCost));
+        paidCost.put(player.getUniqueId(), totalCost);
         startSlotMachineAnimation(player, gui, recruitable);
     }
 
@@ -258,18 +285,14 @@ public class RecruitGuiManager implements Listener {
 
         // Error handling
         if (centerItem == null || centerItem.getType() != Material.PLAYER_HEAD || !centerItem.hasItemMeta()) {
-            player.sendMessage(PREFIX + "§c팀원 선택에 오류가 발생했습니다. 다시 시도해주세요.");
-            playersInRecruitment.remove(player.getUniqueId());
-            player.closeInventory();
+            failRoulette(player, "§c팀원 선택에 오류가 발생했습니다. 다시 시도해주세요.");
             return;
         }
 
         ItemMeta meta = centerItem.getItemMeta();
         String uuidString = meta.getPersistentDataContainer().get(PLAYER_UUID_KEY, PersistentDataType.STRING);
         if (uuidString == null) {
-            player.sendMessage(PREFIX + "§c팀원 선택에 오류가 발생했습니다. (데이터 오류)");
-            playersInRecruitment.remove(player.getUniqueId());
-            player.closeInventory();
+            failRoulette(player, "§c팀원 선택에 오류가 발생했습니다. (데이터 오류)");
             return;
         }
 
@@ -277,22 +300,33 @@ public class RecruitGuiManager implements Listener {
         try {
             finalRecruitUUID = UUID.fromString(uuidString);
         } catch (IllegalArgumentException e) {
-            player.sendMessage(PREFIX + "§c팀원 선택에 오류가 발생했습니다. (UUID 오류)");
-            playersInRecruitment.remove(player.getUniqueId());
-            player.closeInventory();
+            failRoulette(player, "§c팀원 선택에 오류가 발생했습니다. (UUID 오류)");
             return;
         }
 
         OfflinePlayer finalRecruit = Bukkit.getOfflinePlayer(finalRecruitUUID);
 
+        // 룰렛이 도는 사이 상황이 바뀌었을 수 있으므로 다시 확인합니다. (다른 가문이 먼저 영입, 인원 초과 등)
+        Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
+        if (clan == null) {
+            failRoulette(player, "§c가문을 찾을 수 없어 뽑기를 취소했습니다.");
+            return;
+        }
+        if (isClanFull(clan)) {
+            failRoulette(player, "§c가문 인원이 최대치에 도달해 뽑기를 취소했습니다.");
+            return;
+        }
+        if (plugin.getClanManager().getClanByPlayer(finalRecruitUUID) != null) {
+            failRoulette(player, "§c" + finalRecruit.getName() + "님이 그사이 다른 가문에 영입되어 뽑기를 취소했습니다.");
+            return;
+        }
+
         // 최종 결과를 중앙에 표시
         gui.setItem(CENTER_SLOT, createPlayerHead(finalRecruit, "§a§l" + finalRecruit.getName() + "!", "§e팀원으로 영입되었습니다!"));
         player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.2f);
-        Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
-        if (clan != null) {
-            completeRecruitment(player, finalRecruit, clan);
-        }
+        completeRecruitment(player, finalRecruit, clan);
 
+        paidCost.remove(player.getUniqueId());
         playersInRecruitment.remove(player.getUniqueId());
 
         // 2초 후 GUI 닫기 (이 로직은 애니메이션 종료 후 호출되므로 유지)
@@ -434,6 +468,23 @@ public class RecruitGuiManager implements Listener {
 
         fwm.setPower(2); // 약간 높이 올라가도록 설정
         fw.setFireworkMeta(fwm);
+    }
+
+    /** 룰렛 실패: 낸 다이아를 돌려주고 창을 닫습니다. */
+    private void failRoulette(Player player, String message) {
+        playersInRecruitment.remove(player.getUniqueId());
+        Integer cost = paidCost.remove(player.getUniqueId());
+        if (cost != null && cost > 0) {
+            Map<Integer, ItemStack> leftover = player.getInventory().addItem(new ItemStack(Material.DIAMOND, cost));
+            leftover.values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
+            message += " §7(다이아몬드 " + cost + "개 환불)";
+        }
+        player.sendMessage(PREFIX + message);
+        player.closeInventory();
+    }
+
+    private boolean isClanFull(Clan clan) {
+        return clan.getMembers().size() >= plugin.getGameConfigManager().getConfig().getInt("pylon.recruitment.max-members", 4);
     }
 
     public boolean isPlayerInRecruitment(UUID playerUUID) {

@@ -54,6 +54,22 @@ public class DFCommand implements CommandExecutor {
                 return true;
             }
 
+            // 스탯 평가 채팅 버튼용 (평가 세션이 있는 플레이어만 동작, 권한 불필요)
+            case "stat" -> {
+                if (!(sender instanceof Player player)) return true;
+                cjs.DF_Plugin.player.stats.StatsManager stats = cjs.DF_Plugin.DF_Main.getInstance().getStatsManager();
+                if (subArgs.length >= 3 && subArgs[0].equalsIgnoreCase("set")) {
+                    try {
+                        stats.updateStatInSession(player, cjs.DF_Plugin.player.stats.StatType.valueOf(subArgs[1].toUpperCase()), Integer.parseInt(subArgs[2]));
+                    } catch (IllegalArgumentException ignored) {
+                        // 잘못된 값은 무시합니다. (채팅 클릭으로만 쓰는 명령어)
+                    }
+                } else if (subArgs.length >= 1 && subArgs[0].equalsIgnoreCase("confirm")) {
+                    stats.confirmAndNext(player);
+                }
+                return true;
+            }
+
             // --- 관리자 전용 명령어 ---
             case "admin" -> {
                 if (!sender.hasPermission("df.admin")) {

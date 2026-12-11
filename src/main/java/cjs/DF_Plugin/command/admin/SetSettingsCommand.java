@@ -72,7 +72,7 @@ public class SetSettingsCommand {
             // 특정 설정은 즉시 적용 로직 호출
             if (key.startsWith("world.border") || key.startsWith("world.rules")) {
                 worldManager.applyAllWorldSettings();
-            } else if (key.equals("items.notched-apple-recipe")) {
+            } else if (key.startsWith("items.") && key.contains("recipe")) {
                 recipeManager.updateRecipes();
             }
 
@@ -91,7 +91,7 @@ public class SetSettingsCommand {
             settingsEditor.openPylonSettings(player);
         } else if (key.startsWith("world.border.")) {
             settingsEditor.openWorldBorderSettings(player);
-        } else if (key.startsWith("world.rules.") || key.startsWith("events.") || key.equals("items.notched-apple-recipe") || key.startsWith("utility.") || key.equals("upgrade.special-abilities.totem_of_undying.cooldown")) {
+        } else if (key.startsWith("world.rules.") || key.startsWith("events.") || (key.startsWith("items.") && key.contains("recipe")) || key.startsWith("utility.") || key.equals("upgrade.special-abilities.totem_of_undying.cooldown")) {
             settingsEditor.openUtilitySettings(player);
         } else if (key.startsWith("items.op-enchant.")) {
             settingsEditor.openOpEnchantSettings(player);

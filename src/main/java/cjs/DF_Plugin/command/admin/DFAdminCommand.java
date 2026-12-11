@@ -160,13 +160,14 @@ public class DFAdminCommand implements CommandExecutor {
             return;
         }
 
-        if (args.length != 0) {
-            player.sendMessage("§c[DF 관리] 사용법: /df admin register");
+        boolean all = args.length == 1 && args[0].equalsIgnoreCase("all");
+        if (args.length > 1 || (args.length == 1 && !all)) {
+            player.sendMessage("§c[DF 관리] 사용법: /df admin register §7(미평가자만) §c또는 /df admin register all §7(모두 재평가)");
             return;
         }
 
-        // 등록되지 않은 모든 플레이어를 대상으로, 접속 중인 모든 플레이어가 평가를 시작합니다.
-        statsManager.startMassRegistration(player);
+        // 접속 중인 모든 플레이어가 평가자가 되어 미평가자(all이면 모든 플레이어)를 평가합니다.
+        statsManager.startMassRegistration(player, all);
     }
 
     private void handleSetStatCommand(CommandSender sender, String[] args) {

@@ -202,7 +202,11 @@ world:
 items:
   # 마석 조합 시 생성되는 개수
   magic-stone-recipe-output: 4
+  # 강화석 조합 시 생성되는 개수 (0이면 조합법 없음)
+  upgrade-stone-recipe-output: 8
   notched-apple-recipe: true
+  # 바닐라 신호기 조합법 삭제 (다시 켜면 신호기 대신 주 파일런 코어가 나옴, 서버 재시작 필요)
+  disable-beacon-recipe: true
   op-enchant:
     breach-disabled: true
     thorns-disabled: true

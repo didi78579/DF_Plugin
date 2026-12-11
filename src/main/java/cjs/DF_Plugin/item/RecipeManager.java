@@ -48,7 +48,7 @@ public class RecipeManager {
 
     private void updateMagicStoneRecipe() {
         Bukkit.removeRecipe(magicStoneKey);
-        int outputAmount = configManager.getConfig().getInt("enchanting.recipe-output-amount", 4);
+        int outputAmount = configManager.getConfig().getInt("items.magic-stone-recipe-output", 4);
         if (outputAmount <= 0) return;
 
         ItemStack result = MagicStone.createMagicStone(outputAmount);
@@ -62,7 +62,7 @@ public class RecipeManager {
 
     private void updateUpgradeStoneRecipe() {
         Bukkit.removeRecipe(upgradeStoneKey);
-        int outputAmount = configManager.getConfig().getInt("upgrade.recipe-output-amount", 8);
+        int outputAmount = configManager.getConfig().getInt("items.upgrade-stone-recipe-output", 8);
         if (outputAmount <= 0) return;
 
         ItemStack result = UpgradeItems.createUpgradeStone(outputAmount);

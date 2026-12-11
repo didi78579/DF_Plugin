@@ -31,6 +31,8 @@ public class StatsManager implements Listener {
     private boolean massEvaluationActive = false;
     private final Set<UUID> currentEvaluators = new HashSet<>();
     private final Map<UUID, Map<UUID, PlayerStats>> pendingEvaluations = new ConcurrentHashMap<>();
+    /** 대상 → 그 대상을 평가해야 하는 평가자들 */
+    private final Map<UUID, Set<UUID>> expectedEvaluators = new HashMap<>();
 
     public StatsManager(DF_Main plugin) {
         this.plugin = plugin;
@@ -120,54 +122,67 @@ public class StatsManager implements Listener {
     }
 
     public void startMassRegistration(Player editor) {
+        startMassRegistration(editor, false);
+    }
+
+    /**
+     * 전체 스탯 평가를 시작합니다. 접속한 모든 플레이어가 평가자가 됩니다.
+     * @param reevaluateAll true면 등록된 모든 플레이어를 다시 평가하고, false면 미평가자만 평가합니다.
+     */
+    public void startMassRegistration(Player editor, boolean reevaluateAll) {
         if (massEvaluationActive) {
             editor.sendMessage("§c[스탯 평가] §c이미 전체 스탯 평가가 진행 중입니다. 종료하려면 /df admin cancelstat 를 입력하세요.");
             return;
         }
 
-        // 1. 평가자 목록 생성 (모든 온라인 플레이어)
-        this.currentEvaluators.clear();
-        this.currentEvaluators.addAll(Bukkit.getOnlinePlayers().stream()
-                .map(Player::getUniqueId)
-                .toList());
-
-        if (this.currentEvaluators.isEmpty()) {
+        List<UUID> evaluators = Bukkit.getOnlinePlayers().stream().map(Player::getUniqueId).toList();
+        if (evaluators.isEmpty()) {
             editor.sendMessage("§c[스탯 평가] §c평가에 참여할 온라인 플레이어가 없습니다.");
             return;
         }
 
-        // 2. 평가 대상 목록 생성 (기본 스탯을 가진 모든 플레이어)
+        // 평가 대상: 미평가자 (또는 재평가면 등록된 모든 플레이어)
         List<UUID> targets = plugin.getPlayerConnectionManager().getAllPlayerUUIDs().stream()
-                .filter(uuid -> getPlayerStats(uuid).isDefault())
+                .filter(uuid -> reevaluateAll || getPlayerStats(uuid).isDefault())
                 .toList();
-
         if (targets.isEmpty()) {
-            editor.sendMessage("§c[스탯 평가] §c평가할 대상(기본 스탯 보유자)이 없습니다.");
+            editor.sendMessage("§c[스탯 평가] §c평가할 대상(미평가자)이 없습니다. 모두 다시 평가하려면 /df admin register all");
             return;
         }
-        // 3. 각 평가자에게 평가 세션 생성 및 시작 알림
+
         this.massEvaluationActive = true;
         this.pendingEvaluations.clear();
+        this.expectedEvaluators.clear();
+        this.currentEvaluators.clear();
         massRegistrationSessions.clear();
 
-        for (UUID evaluatorUUID : this.currentEvaluators) {
+        for (UUID evaluatorUUID : evaluators) {
             Player evaluator = Bukkit.getPlayer(evaluatorUUID);
             if (evaluator == null) continue;
 
             // 각 평가자는 자신을 제외한 모든 대상을 평가합니다.
             List<UUID> personalTargets = new ArrayList<>(targets);
             personalTargets.remove(evaluatorUUID);
-
             if (personalTargets.isEmpty()) {
-                evaluator.sendMessage("§a[스탯 평가] §a평가할 대상이 없습니다. (자신을 제외한 모든 대상이 평가 완료되었거나, 평가 대상이 본인뿐입니다.)");
+                evaluator.sendMessage("§a[스탯 평가] §a평가할 대상이 없습니다. (평가 대상이 본인뿐입니다.)");
                 continue;
             }
 
+            currentEvaluators.add(evaluatorUUID);
+            for (UUID target : personalTargets) {
+                expectedEvaluators.computeIfAbsent(target, k -> new HashSet<>()).add(evaluatorUUID);
+            }
             MassRegistrationSession session = new MassRegistrationSession(evaluatorUUID, personalTargets);
             session.setCurrentStats(getPlayerStats(personalTargets.getFirst()).clone());
             massRegistrationSessions.put(evaluatorUUID, session);
-            evaluator.sendMessage("§a[스탯 평가] §a총 " + personalTargets.size() + "명의 플레이어에 대한 전체 스탯 재평가가 시작되었습니다.");
+            evaluator.sendMessage("§a[스탯 평가] §a총 " + personalTargets.size() + "명의 플레이어에 대한 스탯 "
+                    + (reevaluateAll ? "재평가" : "평가") + "가 시작되었습니다.");
             displayNextPlayerForRegistration(evaluator);
+        }
+
+        if (massRegistrationSessions.isEmpty()) {
+            massEvaluationActive = false;
+            editor.sendMessage("§c[스탯 평가] §c평가를 진행할 수 있는 평가자가 없습니다.");
         }
     }
 
@@ -177,7 +192,6 @@ public class StatsManager implements Listener {
 
         UUID targetUUID = session.getCurrentPlayer();
         if (targetUUID == null) {
-            // This editor has finished their list.
             editor.sendMessage("§a[스탯 평가] §a당신의 스탯 평가를 모두 완료했습니다!");
             massRegistrationSessions.remove(editor.getUniqueId());
             checkAndEndMassEvaluation();
@@ -202,16 +216,12 @@ public class StatsManager implements Listener {
 
         UUID currentTargetUUID = session.getCurrentPlayer();
         if (currentTargetUUID != null) {
-            // massEvaluationActive는 startMassRegistration에서 항상 true로 설정되므로,
-            // 세션이 존재한다는 것은 전체 평가가 활성화된 상태임을 의미합니다.
-            // 따라서, 평가 결과를 임시 저장소에 제출합니다.
             pendingEvaluations.computeIfAbsent(currentTargetUUID, k -> new ConcurrentHashMap<>())
-                    .put(editor.getUniqueId(), session.getCurrentStats());
+                    .put(editor.getUniqueId(), session.getCurrentStats().clone());
             editor.sendMessage("§a[스탯 평가] §a" + Bukkit.getOfflinePlayer(currentTargetUUID).getName() + "님의 스탯을 제출했습니다.");
-            checkAndFinalizeStats(currentTargetUUID);
+            checkAndFinalizeStats(currentTargetUUID, false);
         }
 
-        // 다음 플레이어로 이동
         session.next();
         if (session.isFinished()) {
             editor.sendMessage("§a[스탯 평가] §a당신의 스탯 평가를 모두 완료했습니다!");
@@ -223,59 +233,75 @@ public class StatsManager implements Listener {
         }
     }
 
-    private void checkAndFinalizeStats(UUID targetUUID) {
+    /**
+     * 대상의 평가가 모두 모였으면(또는 force면 모인 만큼으로) 최종 스탯을 정합니다.
+     * 항목별로 0점(미평가)은 빼고 평균을 내며, 아무도 점수를 주지 않은 항목은 기존 값을 유지합니다.
+     */
+    private void checkAndFinalizeStats(UUID targetUUID, boolean force) {
         Map<UUID, PlayerStats> submissions = pendingEvaluations.get(targetUUID);
-        if (submissions == null) return;
+        if (submissions == null || submissions.isEmpty()) return;
 
-        // 이 대상을 평가해야 하는 평가자 목록
-        Set<UUID> expectedEvaluators = new HashSet<>(this.currentEvaluators);
-        expectedEvaluators.remove(targetUUID); // 자신은 평가하지 않음
+        Set<UUID> expected = expectedEvaluators.getOrDefault(targetUUID, Set.of());
+        if (!force && !submissions.keySet().containsAll(expected)) return;
 
-        if (submissions.keySet().containsAll(expectedEvaluators)) {
-            // 모든 평가가 완료되었으므로 평균 계산
-            PlayerStats finalStats = new PlayerStats();
-            Map<StatType, Integer> totalScores = new HashMap<>();
-            int submissionCount = submissions.size();
-
-            for (PlayerStats submittedStat : submissions.values()) {
-                for (Map.Entry<StatType, Integer> entry : submittedStat.getAllStats().entrySet()) {
-                    totalScores.merge(entry.getKey(), entry.getValue(), Integer::sum);
+        PlayerStats finalStats = getPlayerStats(targetUUID).clone(); // 킬·데스는 그대로 유지
+        for (StatType type : StatType.values()) {
+            int total = 0, count = 0;
+            for (PlayerStats submitted : submissions.values()) {
+                int value = submitted.getStat(type);
+                if (value > 0) {
+                    total += value;
+                    count++;
                 }
             }
-
-            for (Map.Entry<StatType, Integer> entry : totalScores.entrySet()) {
-                int average = (int) Math.round((double) entry.getValue() / submissionCount);
-                finalStats.setStat(entry.getKey(), Math.max(1, Math.min(5, average))); // 1~5 범위 보장
+            if (count > 0) {
+                finalStats.setStat(type, Math.max(1, Math.min(5, (int) Math.round((double) total / count))));
             }
-
-            // 최종 스탯 저장
-            setPlayerStats(targetUUID, finalStats);
-            savePlayerStats(targetUUID);
-
-            // 임시 데이터 정리
-            pendingEvaluations.remove(targetUUID);
-
-            // 모든 평가자에게 알림
-            String targetName = Bukkit.getOfflinePlayer(targetUUID).getName();
-            String message = "§b[스탯 평가] §e" + targetName + "§b님의 스탯 평가가 완료되어 최종 스탯이 등록되었습니다.";
-            currentEvaluators.forEach(uuid -> {
-                Player p = Bukkit.getPlayer(uuid);
-                if (p != null) p.sendMessage(message);
-            });
         }
+
+        setPlayerStats(targetUUID, finalStats);
+        savePlayerStats(targetUUID);
+        pendingEvaluations.remove(targetUUID);
+        expectedEvaluators.remove(targetUUID);
+
+        String targetName = Bukkit.getOfflinePlayer(targetUUID).getName();
+        String message = "§b[스탯 평가] §e" + targetName + "§b님의 스탯 평가가 완료되어 최종 스탯이 등록되었습니다.";
+        currentEvaluators.forEach(uuid -> {
+            Player p = Bukkit.getPlayer(uuid);
+            if (p != null) p.sendMessage(message);
+        });
     }
 
     private void checkAndEndMassEvaluation() {
-        // 모든 평가자의 세션이 종료되었는지 확인
         if (massEvaluationActive && massRegistrationSessions.isEmpty()) {
+            // 아직 확정되지 않은 대상은 모인 평가만으로 확정합니다.
+            for (UUID target : new ArrayList<>(pendingEvaluations.keySet())) {
+                checkAndFinalizeStats(target, true);
+            }
             massEvaluationActive = false;
             currentEvaluators.clear();
+            expectedEvaluators.clear();
+            pendingEvaluations.clear();
             Bukkit.broadcastMessage("§b[스탯 평가] §a모든 플레이어에 대한 스탯 평가가 종료되었습니다.");
         }
     }
 
+    /** 평가 도중 나간 평가자는 대기 명단에서 빼고, 남은 평가로 확정할 수 있는 대상을 확정합니다. */
+    @EventHandler
+    public void onEvaluatorQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        UUID quitter = event.getPlayer().getUniqueId();
+        if (!massEvaluationActive || !currentEvaluators.contains(quitter)) return;
+
+        massRegistrationSessions.remove(quitter);
+        currentEvaluators.remove(quitter);
+        for (Set<UUID> expected : expectedEvaluators.values()) expected.remove(quitter);
+        for (UUID target : new ArrayList<>(pendingEvaluations.keySet())) {
+            checkAndFinalizeStats(target, false);
+        }
+        checkAndEndMassEvaluation();
+    }
+
     public void endMassRegistration(Player editor) {
-        // This now cancels the entire mass evaluation
         if (!massEvaluationActive) {
             editor.sendMessage("§c[스탯 평가] §c진행 중인 전체 스탯 평가가 없습니다.");
             return;
@@ -289,6 +315,7 @@ public class StatsManager implements Listener {
 
         massRegistrationSessions.clear();
         pendingEvaluations.clear();
+        expectedEvaluators.clear();
         currentEvaluators.clear();
         massEvaluationActive = false;
     }
@@ -315,6 +342,9 @@ public class StatsManager implements Listener {
                 event.setDeathMessage(null);
             }
         }
+        // 서버가 비정상 종료돼도 킬·데스가 남도록 바로 저장합니다.
+        savePlayerStats(victim.getUniqueId());
+        if (killer != null && !killer.equals(victim)) savePlayerStats(killer.getUniqueId());
     }
 
     // --- Chat Editor (from StatsChatEditor) ---
@@ -336,7 +366,7 @@ public class StatsManager implements Listener {
 
                 TextComponent star = Component.text(isSet ? "★" : "☆")
                         .color(isSet ? NamedTextColor.GOLD : NamedTextColor.GRAY)
-                        .clickEvent(ClickEvent.runCommand("/df admin setstat " + type.name().toLowerCase() + " " + value))
+                        .clickEvent(ClickEvent.runCommand("/df stat set " + type.name().toLowerCase() + " " + value))
                         .hoverEvent(HoverEvent.showText(LegacyComponentSerializer.legacySection().deserialize("§6" + value + "점§7으로 설정")));
                 builder.append(star);
             }
@@ -344,8 +374,8 @@ public class StatsManager implements Listener {
             builder.append(Component.space())
                     .append(Component.text("[초기화]")
                             .color(NamedTextColor.RED)
-                            .clickEvent(ClickEvent.runCommand("/df admin setstat " + type.name().toLowerCase() + " 0"))
-                            .hoverEvent(HoverEvent.showText(LegacyComponentSerializer.legacySection().deserialize("§c점수를 0점으로 초기화합니다."))));
+                            .clickEvent(ClickEvent.runCommand("/df stat set " + type.name().toLowerCase() + " 0"))
+                            .hoverEvent(HoverEvent.showText(LegacyComponentSerializer.legacySection().deserialize("§c점수를 비웁니다. (이 항목은 평가하지 않은 것으로 처리)"))));
 
             editor.sendMessage(builder.build());
         }
@@ -353,7 +383,7 @@ public class StatsManager implements Listener {
         editor.sendMessage(" ");
 
         TextComponent confirmButton = LegacyComponentSerializer.legacySection().deserialize("  §a§l[ ✓ 확인 및 다음 ]")
-                .clickEvent(ClickEvent.runCommand("/df admin confirmstat"))
+                .clickEvent(ClickEvent.runCommand("/df stat confirm"))
                 .hoverEvent(HoverEvent.showText(LegacyComponentSerializer.legacySection().deserialize("§a현재 평가를 저장하고 다음 대상으로 넘어갑니다.")));
 
         TextComponent cancelButton = LegacyComponentSerializer.legacySection().deserialize("  §c§l[ × 평가 취소 ]")
