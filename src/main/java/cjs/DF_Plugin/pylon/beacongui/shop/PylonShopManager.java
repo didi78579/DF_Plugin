@@ -42,8 +42,7 @@ public class PylonShopManager {
         // 슬롯 0: 정찰용 폭죽 구매
         Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
         if (clan != null) {
-            long reconCooldownMillis = TimeUnit.HOURS.toMillis(config.getInt("pylon.recon-firework.cooldown-hours", 12));
-            long timeSinceLastRecon = System.currentTimeMillis() - clan.getLastReconFireworkTime();
+            long remainingRecon = plugin.getReconManager().getRemainingCooldownMillis(player.getUniqueId());
             int reconCost = config.getInt("pylon.shop.recon-firework.cost-level", 50);
 
             // 정찰용 폭죽 아이템을 생성하고 커스터마이징합니다.
@@ -58,15 +57,12 @@ public class PylonShopManager {
                     .withName("§b정찰용 폭죽 구매")
                     .withLore(
                             "§7하늘 높이 날아올라 주변을 정찰합니다.",
+                            "§7가문원 누구나 사용 가능 (개인별 쿨타임)",
                             "",
                             "§f가격: §a" + reconCost + " 레벨"
                     );
-            if (timeSinceLastRecon < reconCooldownMillis) {
-                long remainingMillis = reconCooldownMillis - timeSinceLastRecon;
-                String remainingTime = String.format("%02d시간 %02d분",
-                        TimeUnit.MILLISECONDS.toHours(remainingMillis),
-                        TimeUnit.MILLISECONDS.toMinutes(remainingMillis) % 60);
-                reconBuilder.addLoreLine("§c다음 구매까지: " + remainingTime);
+            if (remainingRecon > 0) {
+                reconBuilder.addLoreLine("§c다음 구매까지: " + cjs.DF_Plugin.pylon.item.ReconManager.formatRemaining(remainingRecon));
             }
             reconBuilder.withPDCString(SHOP_ITEM_KEY, "recon_firework");
             reconBuilder.withPDCInt(SHOP_COST_KEY, reconCost);
@@ -189,13 +185,13 @@ public class PylonShopManager {
 
     private void handleBuyRecon(Player player, int cost) {
         Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
-        if (clan == null || !clan.getLeader().equals(player.getUniqueId())) {
-            player.sendMessage("§a[상점] §c가문 대표만 정찰용 폭죽을 구매할 수 있습니다.");
+        if (clan == null) {
+            player.sendMessage("§a[상점] §c가문에 소속되어야 정찰용 폭죽을 구매할 수 있습니다.");
             return;
         }
 
-        long reconCooldownMillis = TimeUnit.HOURS.toMillis(plugin.getGameConfigManager().getConfig().getInt("pylon.recon-firework.cooldown-hours", 12));
-        if (System.currentTimeMillis() - clan.getLastReconFireworkTime() < reconCooldownMillis) {
+        if (plugin.getReconManager().getRemainingCooldownMillis(player.getUniqueId()) > 0
+                || plugin.getReconManager().isInRecon(player.getUniqueId())) {
             player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
             return;
         }

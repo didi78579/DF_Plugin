@@ -55,22 +55,21 @@ public class ReconManager implements Listener {
             player.sendMessage(PREFIX + "정찰용 폭죽 기능이 비활성화되어 있습니다.");
             return;
         }
-        // 2. Check if player is a clan leader
+        // 2. 가문원이면 누구나 사용할 수 있습니다.
         Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
-        if (clan == null || !clan.getLeader().equals(player.getUniqueId())) {
-            player.sendMessage(PREFIX + "가문 대표만 정찰용 폭죽을 사용할 수 있습니다.");
+        if (clan == null) {
+            player.sendMessage(PREFIX + "가문에 소속되어야 정찰용 폭죽을 사용할 수 있습니다.");
+            return;
+        }
+        if (reconPlayers.containsKey(player.getUniqueId())) {
+            player.sendMessage(PREFIX + "이미 정찰 중입니다.");
             return;
         }
 
-        // 3. Check cooldown
-        long cooldownMillis = TimeUnit.HOURS.toMillis(config.getConfig().getInt("pylon.recon-firework.cooldown-hours", 12));
-        long lastUsed = clan.getLastFireworkTime();
-        if (System.currentTimeMillis() - lastUsed < cooldownMillis) {
-            long remainingMillis = cooldownMillis - (System.currentTimeMillis() - lastUsed);
-            String remainingTime = String.format("%02d시간 %02d분",
-                    TimeUnit.MILLISECONDS.toHours(remainingMillis),
-                    TimeUnit.MILLISECONDS.toMinutes(remainingMillis) % 60);
-            player.sendMessage(PREFIX + "다음 정찰까지 " + remainingTime + " 남았습니다.");
+        // 3. 개인별 쿨타임 확인
+        long remainingMillis = getRemainingCooldownMillis(player.getUniqueId());
+        if (remainingMillis > 0) {
+            player.sendMessage(PREFIX + "다음 정찰까지 " + formatRemaining(remainingMillis) + " 남았습니다.");
             return;
         }
 
@@ -84,11 +83,27 @@ public class ReconManager implements Listener {
         }
         player.getInventory().setChestplate(createReconElytra());
 
-        clan.setLastFireworkTime(System.currentTimeMillis());
-        plugin.getClanManager().saveClanData(clan);
+        plugin.getPlayerDataManager().setLastReconTime(player.getUniqueId(), System.currentTimeMillis());
         reconPlayers.put(player.getUniqueId(), ReconState.READY_TO_LAUNCH);
 
         player.sendMessage(PREFIX + "정찰 모드가 활성화되었습니다. 점프하여 발사하세요!");
+    }
+
+    /** 개인별 정찰 쿨타임의 남은 시간(ms). 0 이하면 사용 가능. */
+    public long getRemainingCooldownMillis(UUID uuid) {
+        long cooldownMillis = TimeUnit.HOURS.toMillis(plugin.getGameConfigManager().getConfig().getInt("pylon.recon-firework.cooldown-hours", 12));
+        long lastUsed = plugin.getPlayerDataManager().getLastReconTime(uuid);
+        return cooldownMillis - (System.currentTimeMillis() - lastUsed);
+    }
+
+    public static String formatRemaining(long remainingMillis) {
+        return String.format("%02d시간 %02d분",
+                TimeUnit.MILLISECONDS.toHours(remainingMillis),
+                TimeUnit.MILLISECONDS.toMinutes(remainingMillis) % 60);
+    }
+
+    public boolean isInRecon(UUID uuid) {
+        return reconPlayers.containsKey(uuid);
     }
 
     @EventHandler
@@ -117,6 +132,7 @@ public class ReconManager implements Listener {
         clan.getMembers().stream()
                 .map(Bukkit::getPlayer)
                 .filter(p -> p != null && p.isOnline() && !p.equals(leader))
+                .filter(p -> !reconPlayers.containsKey(p.getUniqueId())) // 이미 다른 정찰 중인 가문원은 제외
                 .filter(p -> p.getWorld().equals(leader.getWorld()) && p.getLocation().distanceSquared(leader.getLocation()) <= radiusSquared)
                 .forEach(party::add);
 
@@ -204,7 +220,7 @@ public class ReconManager implements Listener {
     private void handlePassengerLanding(Player passenger) {
         reconPlayers.put(passenger.getUniqueId(), ReconState.LANDED);
         restoreChestplate(passenger); // 기존 갑옷 복원
-        passenger.sendMessage(PREFIX + "착지했습니다. 가문 대표가 착지하면 귀환 타이머가 시작됩니다.");
+        passenger.sendMessage(PREFIX + "착지했습니다. 정찰대장(폭죽 사용자)이 착지하면 귀환 타이머가 시작됩니다.");
     }
 
     /**

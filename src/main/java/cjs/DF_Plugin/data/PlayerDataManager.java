@@ -54,6 +54,16 @@ public class PlayerDataManager extends DataManager {
         }
     }
 
+    /** 마지막으로 정찰용 폭죽을 사용한 시각 (개인별 쿨타임). */
+    public long getLastReconTime(UUID uuid) {
+        return getPlayerSection(uuid).getLong("last-recon-time", 0L);
+    }
+
+    public void setLastReconTime(UUID uuid, long time) {
+        getPlayerSection(uuid).set("last-recon-time", time);
+        saveConfig();
+    }
+
     /**
      * 플레이어의 초기 텔레포트가 완료되었음을 기록합니다. (setInitialTeleportDone(uuid, true)의 별칭)
      */
