@@ -141,7 +141,7 @@ public class DFTabCompleter implements TabCompleter {
         } else if (subArgs.length == 2) {
             String category = subArgs[0].toLowerCase();
             switch (category) {
-                case "openchant" -> suggestions.addAll(Arrays.asList("breach", "thorns"));
+                case "openchant" -> suggestions.addAll(Arrays.asList("breach", "thorns", "infinity"));
                 case "bossmobstrength" -> suggestions.addAll(Arrays.asList("ender_dragon", "wither"));
             }
         } else if (subArgs.length == 3 && "openchant".equalsIgnoreCase(subArgs[0])) {

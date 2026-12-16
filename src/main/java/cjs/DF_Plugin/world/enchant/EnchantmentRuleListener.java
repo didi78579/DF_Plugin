@@ -31,6 +31,9 @@ public class EnchantmentRuleListener implements Listener {
             if (configManager.getConfig().getBoolean("items.op-enchant.thorns-disabled", true) && enchantment.equals(Enchantment.THORNS)) {
                 return true;
             }
+            if (configManager.getConfig().getBoolean("items.op-enchant.infinity-disabled", true) && enchantment.equals(Enchantment.INFINITY)) {
+                return true;
+            }
             return false;
         });
     }
@@ -44,6 +47,9 @@ public class EnchantmentRuleListener implements Listener {
             event.setResult(null);
         }
         if (configManager.getConfig().getBoolean("items.op-enchant.thorns-disabled", true) && hasEnchantment(result, Enchantment.THORNS)) {
+            event.setResult(null);
+        }
+        if (configManager.getConfig().getBoolean("items.op-enchant.infinity-disabled", true) && hasEnchantment(result, Enchantment.INFINITY)) {
             event.setResult(null);
         }
     }

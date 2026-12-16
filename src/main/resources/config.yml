@@ -180,6 +180,8 @@ world:
     end-enabled: true
     end-size: 1000
   rules:
+    # 지옥에서 불붙었을 때 1초마다 받는 고정 피해 (최대 체력의 %, 방어·화염 보호 무시, 0이면 바닐라)
+    nether-fire-max-health-percent: 5.0
     keep-inventory: true
     location-info-disabled: true
     phantom-disabled: true
@@ -210,6 +212,7 @@ items:
   op-enchant:
     breach-disabled: true
     thorns-disabled: true
+    infinity-disabled: true
 
 # ==================================================================
 # 보스 & 이벤트 (Bosses & Events)

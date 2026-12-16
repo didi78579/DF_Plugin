@@ -66,6 +66,9 @@ public class EnchantManager {
         if (configManager.getConfig().getBoolean("items.op-enchant.breach-disabled", true)) {
             excludedEnchants.add(Enchantment.BREACH);
         }
+        if (configManager.getConfig().getBoolean("items.op-enchant.infinity-disabled", true)) {
+            excludedEnchants.add(Enchantment.INFINITY);
+        }
 
         // 1. 기존 인챈트와 저주를 분리합니다.
         Map<Enchantment, Integer> existingEnchantments = new HashMap<>();

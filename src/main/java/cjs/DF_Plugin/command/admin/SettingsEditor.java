@@ -122,6 +122,7 @@ public class SettingsEditor {
         player.sendMessage(cjs.DF_Plugin.util.ChatPanel.header("§e", "OP 인챈트 설정"));
         sendInvertedBooleanSetting(player, "격파(Breach) 부여", "items.op-enchant.breach-disabled");
         sendInvertedBooleanSetting(player, "가시(Thorns) 부여", "items.op-enchant.thorns-disabled");
+        sendInvertedBooleanSetting(player, "무한(Infinity) 부여", "items.op-enchant.infinity-disabled");
         player.sendMessage(cjs.DF_Plugin.util.ChatPanel.footer("§e", "OP 인챈트 설정"));
         sendBackButton(player);
     }
