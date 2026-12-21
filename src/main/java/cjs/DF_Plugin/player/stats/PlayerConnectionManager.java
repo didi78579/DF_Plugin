@@ -71,9 +71,11 @@ public class PlayerConnectionManager implements Listener {
                             }
                     );
                 } else if (!playerDataManager.hasInitialTeleportDone(player.getUniqueId())) { // 게임 시작 후 첫 접속
-                    // 시작 지점으로 순간이동은 하지 않습니다. (시작 지점은 주 파일런 없이 사망했을 때만 사용)
-                    // 게임 시작 후 처음 접속한 가문 대표에게만 주 파일런 코어를 지급합니다.
+                    // 게임 시작 후 처음 접속한 가문 대표는 가문 시작 지점으로 이동하고 주 파일런 코어를 받습니다.
+                    // (팀 모드는 그 자리에서 시작)
                     if (playerClan.getLeader().equals(player.getUniqueId())) {
+                        boolean teamMode = plugin.getGameModeManager().getCurrentGameMode() == cjs.DF_Plugin.events.game.settings.GameMode.TEAM_MODE;
+                        if (!teamMode) plugin.getGameStartManager().teleportToStart(player, playerClan);
                         InventoryUtils.giveOrDropItems(player, CustomItemFactory.createMainPylonCore());
                     }
                     playerDataManager.setInitialTeleportDone(player.getUniqueId(), true);

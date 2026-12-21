@@ -304,8 +304,6 @@ utility:
 
   # 가문 채팅 접두사 활성화
   clan-chat-prefix-enabled: true
-  # 텔리브릿지 고스트 블럭 완화: 점프 중 발밑 블록이 서버 위치 지연 때문에 거부되지 않도록
-  telly-bridge-fix: true
   # 도끼로 막고 있는 방패를 치면 방패가 무력화되는 시간(초). 0이면 끔
   axe-shield-disable-seconds: 5.0
   # 킬 로그 메시지 활성화

@@ -8,6 +8,7 @@ import org.bukkit.*;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
+import org.bukkit.entity.ElderGuardian;
 import org.bukkit.entity.Warden;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -147,8 +148,15 @@ public class SpecialItemListener implements Listener {
      */
     @EventHandler(priority = EventPriority.HIGH)
     public void onEntityDeath(EntityDeathEvent event) {
-        if (event.getEntity() instanceof Warden && event.getEntity().getLastDamageCause() != null && event.getEntity().getLastDamageCause().getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK) {
+        // 워든: 근접뿐 아니라 활·쇠뇌·삼지창(뇌창 번개 포함)·능력 등 플레이어가 처치한 경우 모두 흑요석 포션을 드랍합니다.
+        if (event.getEntity() instanceof Warden && event.getEntity().getKiller() != null) {
             event.getDrops().add(CustomItemFactory.createObsidianPotion());
+        }
+
+        // 엘더 가디언: 플레이어가 처치하면(무기 무관) 스펀지 대신 귀환 주문서를 드랍합니다.
+        if (event.getEntity() instanceof ElderGuardian && event.getEntity().getKiller() != null) {
+            event.getDrops().removeIf(item -> item.getType() == Material.SPONGE || item.getType() == Material.WET_SPONGE);
+            event.getDrops().add(CustomItemFactory.createReturnScroll());
         }
 
         if (event.getEntityType() == EntityType.WITHER) {

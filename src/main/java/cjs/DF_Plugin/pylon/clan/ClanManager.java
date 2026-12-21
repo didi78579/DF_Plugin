@@ -164,10 +164,15 @@ public class ClanManager {
         playerClanMap.put(leader.getUniqueId(), clan);
 
         // 게임 도중 가문 생성 시: 랜덤 시작 지점을 정해 둡니다. (주 파일런이 없을 때 사망하면 그곳에서 부활)
-        // 시작 지점으로 순간이동은 하지 않고, 가문 대표에게 주 파일런 코어만 바로 줍니다.
+        // 가문 대표는 시작 지점으로 이동하고(팀 모드 제외) 주 파일런 코어를 바로 받습니다.
         if (plugin.getGameStartManager().isGameStarted()) {
-            Location startLoc = plugin.getGameStartManager().getRandomSafeLocation(leader.getWorld());
+            Location startLoc = plugin.getGameStartManager().getRandomSafeLocation(org.bukkit.Bukkit.getWorlds().getFirst());
             clan.setStartLocation(startLoc);
+            if (plugin.getGameModeManager().getCurrentGameMode() != cjs.DF_Plugin.events.game.settings.GameMode.TEAM_MODE) {
+                leader.setFallDistance(0);
+                leader.teleport(startLoc);
+                leader.sendMessage("§a[알림] §f가문 시작 지점으로 이동했습니다.");
+            }
             cjs.DF_Plugin.util.InventoryUtils.giveOrDropItems(leader, cjs.DF_Plugin.item.CustomItemFactory.createMainPylonCore());
             plugin.getPlayerDataManager().setInitialTeleportDone(leader.getUniqueId(), true);
         }

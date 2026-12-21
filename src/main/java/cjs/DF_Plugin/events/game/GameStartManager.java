@@ -77,9 +77,10 @@ public class GameStartManager {
             }
 
             if (playerClan != null && playerClan.getLeader().equals(player.getUniqueId())) {
-                // 리더: 그 자리에서 서바이벌로 시작하고 주 파일런 코어를 받습니다.
-                // (랜덤 시작 지점은 주 파일런 없이 사망했을 때의 부활 위치로만 쓰입니다)
+                // 리더: 가문의 랜덤 시작 지점으로 이동해 서바이벌로 시작하고 주 파일런 코어를 받습니다.
+                // (시작 지점은 주 파일런 없이 사망했을 때의 부활 위치로도 쓰입니다)
                 player.setGameMode(GameMode.SURVIVAL);
+                teleportToStart(player, playerClan);
                 InventoryUtils.giveOrDropItems(player, CustomItemFactory.createMainPylonCore());
                 plugin.getPlayerDataManager().setInitialTeleportDone(player.getUniqueId(), true);
             } else {
@@ -199,16 +200,41 @@ public class GameStartManager {
         this.nextGiftBoxRefillTime = nextGiftBoxRefillTime;
     }
 
+    /**
+     * 가문의 랜덤 시작 지점으로 플레이어를 보냅니다. 시작 지점이 없으면 새로 정해 저장합니다.
+     */
+    public void teleportToStart(Player player, Clan clan) {
+        Location start = clan.getStartLocation();
+        if (start == null || start.getWorld() == null) {
+            start = getRandomSafeLocation(Bukkit.getWorlds().getFirst());
+            clan.setStartLocation(start);
+            plugin.getClanManager().saveClanData(clan);
+        }
+        player.setFallDistance(0);
+        player.teleport(start);
+        player.sendMessage("§a[알림] §f가문 시작 지점으로 이동했습니다.");
+    }
+
     public Location getRandomSafeLocation(World world) {
         double borderSize = plugin.getGameConfigManager().getConfig().getDouble("world.border.overworld-size", 20000);
         double radius = (borderSize / 2.0) * 0.9; // 경계선 바로 근처는 피하도록 90% 반경으로 설정
 
-        double angle = random.nextDouble() * 2 * Math.PI;
-        double r = radius * Math.sqrt(random.nextDouble());
-        int x = (int) (r * Math.cos(angle));
-        int z = (int) (r * Math.sin(angle));
-        int y = world.getHighestBlockYAt(x, z) + 1;
-
-        return new Location(world, x + 0.5, y, z + 0.5);
+        Location fallback = null;
+        for (int attempt = 0; attempt < 30; attempt++) {
+            double angle = random.nextDouble() * 2 * Math.PI;
+            double r = radius * Math.sqrt(random.nextDouble());
+            int x = (int) (r * Math.cos(angle));
+            int z = (int) (r * Math.sin(angle));
+            org.bukkit.block.Block ground = world.getHighestBlockAt(x, z);
+            Location loc = new Location(world, x + 0.5, ground.getY() + 1, z + 0.5);
+            if (fallback == null) fallback = loc;
+            // 물, 용암, 나뭇잎 위는 피합니다.
+            org.bukkit.Material type = ground.getType();
+            if (!ground.isLiquid() && type != org.bukkit.Material.MAGMA_BLOCK && type != org.bukkit.Material.POWDER_SNOW
+                    && !type.name().endsWith("_LEAVES") && type.isSolid()) {
+                return loc;
+            }
+        }
+        return fallback;
     }
 }

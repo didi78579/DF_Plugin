@@ -100,6 +100,15 @@ public final class RiftRewardWeapon {
         return null;
     }
 
+    /** items.op-enchant 설정으로 막힌 인챈트인지 확인합니다. */
+    private static boolean isDisabledOpEnchant(DF_Main plugin, Enchantment enchant) {
+        var config = plugin.getGameConfigManager().getConfig();
+        if (enchant.equals(Enchantment.INFINITY)) return config.getBoolean("items.op-enchant.infinity-disabled", true);
+        if (enchant.equals(Enchantment.THORNS)) return config.getBoolean("items.op-enchant.thorns-disabled", true);
+        if (enchant.equals(Enchantment.BREACH)) return config.getBoolean("items.op-enchant.breach-disabled", true);
+        return false;
+    }
+
     private static ItemStack buildReward(String[] chosen) {
         DF_Main plugin = DF_Main.getInstance();
         ItemStack reward = new ItemStack(Material.matchMaterial(chosen[0]));
@@ -118,6 +127,7 @@ public final class RiftRewardWeapon {
                     plugin.getLogger().warning("[차원의 균열] 알 수 없는 인챈트: " + kv[0] + " (" + chosen[0] + ")");
                     continue;
                 }
+                if (isDisabledOpEnchant(plugin, enchant)) continue; // OP 인챈트 비활성화 옵션 (무한·가시·격파)
                 int level = kv.length > 1 ? Integer.parseInt(kv[1]) : enchant.getMaxLevel();
                 meta.addEnchant(enchant, level, true);
             }
