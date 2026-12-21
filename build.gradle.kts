@@ -37,7 +37,7 @@ tasks {
     }
 
     jar {
-        // 결과물 이름: DF_Plugin-4.5.jar (26.3) / DF_Plugin-4.5-1.21.11.jar (1.21.11)
+        // 결과물 이름: DF_Plugin-<version>.jar (26.3) / DF_Plugin-<version>-1.21.11.jar (1.21.11)
         archiveFileName.set("DF_Plugin-${project.version}${jarSuffix}.jar")
     }
 
