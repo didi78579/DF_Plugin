@@ -148,8 +148,8 @@ public class SpecialItemListener implements Listener {
      */
     @EventHandler(priority = EventPriority.HIGH)
     public void onEntityDeath(EntityDeathEvent event) {
-        // 워든: 근접뿐 아니라 활·쇠뇌·삼지창(뇌창 번개 포함)·능력 등 플레이어가 처치한 경우 모두 흑요석 포션을 드랍합니다.
-        if (event.getEntity() instanceof Warden && event.getEntity().getKiller() != null) {
+        // 워든: 플레이어 처치뿐 아니라 용암·낙하 등 자연사까지, 사망 원인과 무관하게 흑요석 포션을 드랍합니다.
+        if (event.getEntity() instanceof Warden) {
             event.getDrops().add(CustomItemFactory.createObsidianPotion());
         }
 
