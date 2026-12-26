@@ -114,6 +114,7 @@ public class PylonShopManager {
                 .withName("§d보조 파일런 코어")
                 .withLore(
                         "§7주 파일런을 보조하는 코어를 구매합니다.",
+                        "§7가문원 누구나 구매 가능",
                         "",
                         "§f가격: §a" + auxCoreCostLevel + " 레벨"
                 )
@@ -173,13 +174,13 @@ public class PylonShopManager {
 
     private void handleBuyAuxCore(Player player, int cost) {
         Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
-        if (clan == null || !clan.getLeader().equals(player.getUniqueId())) {
-            player.sendMessage("§a[상점] §c보조 파일런 코어는 가문 대표만 구매할 수 있습니다.");
+        if (clan == null) {
+            player.sendMessage("§a[상점] §c가문에 소속되어야 보조 파일런 코어를 구매할 수 있습니다.");
             player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
             return;
         }
 
-        // 가문 대표 확인 후, 공통 교환 로직을 호출합니다.
+        // 가문원이면 누구나 구매할 수 있습니다. 공통 교환 로직을 호출합니다.
         handleExchangeWithLevels(player, cost, CustomItemFactory.createAuxiliaryPylonCore(), "보조 파일런 코어");
     }
 
