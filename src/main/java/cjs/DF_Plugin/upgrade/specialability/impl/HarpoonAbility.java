@@ -272,12 +272,12 @@ public class HarpoonAbility implements ISpecialAbility {
         // 원본 피해 = 기준 피해 × (낙하 높이 / 기준 높이) × (창 공격력 / 기준 공격력)
         //  · 높이에 정비례 (최대 높이까지만 반영)
         //  · 창 공격력 = 기본 1 + 재질 공격력 + 추가 공격력 + 날카로움 보너스(0.5×레벨+0.5)
-        // 기준값(config 기본): 30칸, 네더라이트 창 + 날카로움 5(공격력 8) → 원본 88.5
-        //  → 보호 IV 4부위(보호 16) 10강 네더라이트 풀셋 상대로 최종 약 24 피해
+        // 기준값(config 기본): 30칸, 네더라이트 창 + 날카로움 5(공격력 8) → 원본 95.6
+        //  → 보호 IV 4부위(보호 16) 10강 네더라이트 풀셋 상대로 최종 약 26 피해 (하트 13칸 = 1줄 3칸)
         //    (각반 10강 스킬 피해 감소 10% → 방어력 20/방어 강도 12 → 보호 64% 감소 순으로 적용)
         var config = DF_Main.getInstance().getGameConfigManager().getConfig();
         String path = "upgrade.special-abilities.harpoon.details.";
-        double referenceDamage = config.getDouble(path + "reference-damage", 88.5);
+        double referenceDamage = config.getDouble(path + "reference-damage", 95.6);
         double referenceHeight = config.getDouble(path + "reference-height", 30.0);
         double referenceAttack = config.getDouble(path + "reference-attack", 8.0);
         double maxHeight = config.getDouble(path + "max-height", 100.0);
